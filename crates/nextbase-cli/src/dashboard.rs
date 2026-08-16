@@ -125,8 +125,13 @@ async fn meeting_history() -> impl IntoResponse {
     directories.sort();
     directories.reverse();
 
+    let active_id = meeting_state::load().map(|meeting| meeting.id);
     let meetings: Vec<serde_json::Value> = directories
         .into_iter()
+        .filter(|directory| {
+            let id = directory.file_name().map(|name| name.to_string_lossy().to_string());
+            active_id.as_ref() != id.as_ref()
+        })
         .take(50)
         .map(|directory| {
             let id = directory
@@ -199,17 +204,33 @@ async fn start_meeting() -> impl IntoResponse {
 /// the recording; a detached `nbmeet process` takes it from there, so closing the tab
 /// cannot abandon a job.
 async fn stop_meeting() -> impl IntoResponse {
-    let stopped = nextbase_meeting::recorder::request_stop(std::time::Duration::from_secs(30));
-    match stopped {
-        Ok(active) => {
-            let handed_off = autostart::spawn_sibling_detached("nbmeet", &["process"]).is_ok();
-            ok(json!({
-                "id": active.id,
-                "recordedSeconds": active.duration_seconds,
-                "processing": handed_off,
-            }))
-        }
-        Err(error) => problem(StatusCode::BAD_REQUEST, &error.to_string()),
+    let Some(active) = meeting_state::load() else {
+        return problem(StatusCode::NOT_FOUND, "No meeting is recording.");
+    };
+    if active.phase == Phase::Recorded {
+        let handed_off = autostart::spawn_sibling_detached("nbmeet", &["process"]).is_ok();
+        return ok(json!({
+            "id": active.id,
+            "recordedSeconds": active.duration_seconds,
+            "processing": handed_off,
+        }));
+    }
+    if !active.phase.is_capturing() {
+        return problem(
+            StatusCode::CONFLICT,
+            &format!("Meeting {} is {}, so there is nothing to stop.", active.id, active.phase),
+        );
+    }
+
+    // Do not wait here. Finalizing an hour-long WAV can exceed an HTTP timeout, and the
+    // page already polls `/api/meeting`. The recorder closes the file, then the UI
+    // kicks `process`.
+    match meeting_state::update(|meeting| {
+        meeting.phase = Phase::Stopping;
+        meeting.progress = Some("Finishing the file…".into());
+    }) {
+        Ok(_) => ok(json!({"id": active.id, "stopping": true})),
+        Err(error) => problem(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     }
 }
 
@@ -375,6 +396,26 @@ fn clean_old_uploads(directory: &std::path::Path) {
     }
 }
 
+
+
+async fn process_meeting(Json(body): Json<serde_json::Value>) -> impl IntoResponse {
+    if let Err(error) = nextbase_meeting::check_ready() {
+        return problem(StatusCode::BAD_REQUEST, &error.to_string());
+    }
+    let id = body
+        .get("id")
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|id| !id.is_empty());
+    let result = match id {
+        Some(id) => autostart::spawn_sibling_detached("nbmeet", &["process", id]),
+        None => autostart::spawn_sibling_detached("nbmeet", &["process"]),
+    };
+    match result {
+        Ok(_) => ok(json!({"processing": true, "id": id})),
+        Err(error) => problem(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+    }
+}
 
 async fn consent_meeting() -> impl IntoResponse {
     match config::update(|settings| {
@@ -602,6 +643,7 @@ pub async fn serve(port: u16) -> Result<String> {
         .route("/api/meeting/approve/{mode}", post(approve_meeting))
         .route("/api/meeting/reject", post(reject_meeting))
         .route("/api/meeting/consent", post(consent_meeting))
+        .route("/api/meeting/process", post(process_meeting))
         .route("/api/meeting/model", post(set_meeting_model))
         .route("/api/wisper/model", post(set_wisper_model));
 

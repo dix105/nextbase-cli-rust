@@ -67,6 +67,7 @@ pub fn run(id: &str) -> Result<()> {
         meeting.phase = Phase::Recording;
         meeting.audio_path = Some(path.clone());
         meeting.recorder_pid = Some(std::process::id());
+        meeting.progress = Some("Recording".into());
     })?;
     log::log(&format!("Meeting {id}: recording to {}", path.display()));
 
@@ -130,6 +131,7 @@ pub fn run(id: &str) -> Result<()> {
         meeting.duration_seconds = Some(finished.duration.as_secs_f64());
         meeting.source_levels = levels;
         meeting.recorder_pid = None;
+        meeting.progress = Some("File ready".into());
     })?;
 
     log::log(&format!(

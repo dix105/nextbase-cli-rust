@@ -499,12 +499,12 @@
 
   <script>
     const $ = (id) => document.getElementById(id);
-    const state = { busy: false, retry: null, pollFails: 0, consent: false, pendingFile: null, pendingAction: null, uploadPercent: null };
+    const state = { busy: false, retry: null, pollFails: 0, consent: false, pendingFile: null, pendingAction: null, uploadPercent: null, kickedProcess: null };
 
     const PHASE_LABEL = {
-      starting: "Starting",
+      starting: "Opening devices",
       recording: "Recording",
-      stopping: "Stopping",
+      stopping: "Finishing the file",
       recorded: "Recorded",
       sampling: "Checking sample",
       "awaiting-approval": "Needs your check",
@@ -677,10 +677,18 @@
       $("discardBtn").hidden = true;
       $("drop").hidden = !canStart;
       $("recTitle").textContent = meeting ? (PHASE_LABEL[phase] || phase) : "No meeting yet";
+      const clock = meeting?.onDiskSeconds ?? meeting?.durationSeconds ?? meeting?.elapsedSeconds;
       $("recMeta").textContent = meeting
-        ? `${meeting.id} · ${fmtDuration(meeting.elapsedSeconds)}`
+        ? `${meeting.id} · ${fmtDuration(clock)}`
         : "Start a meeting, or drop a file you already have.";
-      const hint = meeting?.error && phase === "failed" ? meeting.error : (meeting?.progress || "");
+      let hint = "";
+      if (meeting?.error && phase === "failed") hint = meeting.error;
+      else if (phase === "starting") hint = "Opening the microphone and system audio…";
+      else if (phase === "stopping") hint = meeting.onDiskSeconds == null
+        ? "Writing the WAV. The header is last, so a long recording can sit here for a minute."
+        : "File is on disk. Handing off to transcription…";
+      else if (phase === "recorded") hint = "Recording is saved. Starting the sample check…";
+      else if (meeting?.progress && meeting.progress !== "opening devices") hint = meeting.progress;
       $("recHint").textContent = hint;
       $("recHint").style.color = phase === "failed" ? "var(--bad)" : "";
 
@@ -806,10 +814,16 @@
         <div class="item">
           <div>
             <a href="/meetings/${encodeURIComponent(item.id)}/meeting-note.md" target="_blank">${escapeHtml(item.title || item.id)}</a>
-            <div class="meta">${escapeHtml(item.id)}${item.transcribed ? " · notes ready" : ""}</div>
+            <div class="meta">${escapeHtml(item.id)}${item.transcribed ? " · notes ready" : " · not transcribed"}</div>
           </div>
-          <div class="meta">${item.seconds != null ? fmtDuration(item.seconds) : ""}</div>
+          <div class="meta">
+            ${item.seconds != null ? fmtDuration(item.seconds) : ""}
+            ${item.transcribed ? "" : ` <button class="btn" type="button" data-process="${escapeHtml(item.id)}">Transcribe</button>`}
+          </div>
         </div>`).join("");
+      list.querySelectorAll("[data-process]").forEach((btn) => {
+        btn.addEventListener("click", () => processMeeting(btn.dataset.process));
+      });
     }
 
     async function load() {
@@ -824,6 +838,10 @@
         renderProgress(meeting);
         renderRecording(meeting);
         renderCheck(meeting);
+        if (meeting?.phase === "recorded" && state.kickedProcess !== meeting.id) {
+          state.kickedProcess = meeting.id;
+          processMeeting(meeting.id);
+        }
         if (meeting?.phase === "failed" && meeting.error && $("errorBanner").hidden) {
           showError("Meeting failed", meeting.error, startMeeting);
         }
@@ -864,6 +882,13 @@
     }
     function rejectSample() {
       return runAction("Discarding sample…", () => api("/api/meeting/reject", { method: "POST", body: "{}" }), rejectSample);
+    }
+    function processMeeting(id) {
+      return runAction(
+        "Starting transcription…",
+        () => api("/api/meeting/process", { method: "POST", body: JSON.stringify(id ? { id } : {}) }),
+        () => processMeeting(id)
+      );
     }
     function approve(mode) {
       return runAction(
