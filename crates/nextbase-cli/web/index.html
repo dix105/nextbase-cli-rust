@@ -1,962 +1,839 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nextbase</title>
-<style>
-  /* Warm neutrals and one muted teal. No gradients, no glow: this is a local tool
-     that shows numbers, and the numbers should be the loudest thing on the page. */
-  :root {
-    color-scheme: light dark;
-
-    --paper: #fbfaf7;
-    --surface: #ffffff;
-    --sunken: #f3f1ec;
-    --ink: #1c1b18;
-    --ink-soft: #55524b;
-    --ink-faint: #8b8780;
-    --rule: #e2ded6;
-    --rule-strong: #cfcac0;
-
-    --accent: #1f6f63;
-    --accent-soft: #e6f0ed;
-    --ok: #2c6e49;
-    --warn: #8a5a1b;
-    --warn-soft: #fbf1e2;
-    --danger: #9c3b28;
-
-    --radius: 10px;
-    --radius-sm: 7px;
-    --shadow: 0 1px 2px rgba(28, 27, 24, 0.05);
-
-    --sans: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
-    --serif: ui-serif, Georgia, "Iowan Old Style", serif;
-    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
-  }
-
-  @media (prefers-color-scheme: dark) {
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Meeting Agent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet" />
+  <style>
     :root {
-      --paper: #14140f;
-      --surface: #1b1b16;
-      --sunken: #222219;
-      --ink: #edeae3;
-      --ink-soft: #a9a49a;
-      --ink-faint: #767168;
-      --rule: #2e2e26;
-      --rule-strong: #403f34;
-
-      --accent: #6fbfae;
-      --accent-soft: #1a2b28;
-      --ok: #7cb98f;
-      --warn: #d9a866;
-      --warn-soft: #2a2318;
-      --danger: #d98b76;
-      --shadow: none;
+      --bg: #f3efe7;
+      --bg-2: #ebe6dc;
+      --paper: #f8f5ee;
+      --ink: #1a1a1a;
+      --muted: #6b6560;
+      --faint: #8a847c;
+      --line: rgba(26, 26, 26, 0.12);
+      --line-strong: rgba(26, 26, 26, 0.22);
+      --accent: #c45c26;
+      --accent-ink: #8a3d14;
+      --ok: #2f6b4f;
+      --ok-bg: #e4efe8;
+      --bad: #a33b2b;
+      --bad-bg: #f6e4e0;
+      --warn: #8a5a12;
+      --warn-bg: #f4ead4;
+      --shadow: 0 1px 0 rgba(26, 26, 26, 0.04);
+      --sans: "Source Sans 3", "Segoe UI", sans-serif;
+      --serif: "Source Serif 4", "Iowan Old Style", serif;
     }
-  }
 
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body {
-    margin: 0;
-    background: var(--paper);
-    color: var(--ink);
-    font: 15px/1.6 var(--sans);
-    -webkit-font-smoothing: antialiased;
-  }
-  a { color: var(--accent); }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    html[data-busy="1"], html[data-busy="1"] * { cursor: progress !important; }
+    body {
+      font: 16px/1.5 var(--sans);
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 480px at 10% -10%, rgba(196, 92, 38, 0.06), transparent 50%),
+        var(--bg);
+    }
+    button, input { font: inherit; }
+    a, button, [role="button"], label[for], .clickable { cursor: pointer; }
+    a[aria-disabled="true"], button:disabled, .btn:disabled { cursor: not-allowed; }
 
-  .shell { max-width: 900px; margin: 0 auto; padding: 0 24px 96px; }
+    .wrap {
+      width: min(920px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 28px 0 80px;
+    }
 
-  /* ---------------------------------------------------------------- header */
-  header.top {
-    display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
-    padding: 28px 0 0;
-  }
-  .wordmark {
-    font: 500 21px/1 var(--serif); letter-spacing: 0.01em; margin: 0;
-  }
-  .wordmark span { color: var(--ink-faint); }
-  .top .spacer { flex: 1; }
+    header.top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 22px;
+    }
+    .brand {
+      font-family: var(--serif);
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 14px;
+      margin-top: 4px;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .status-pill b { color: var(--ink); font-weight: 600; }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--faint);
+    }
+    .dot.live { background: var(--accent); box-shadow: 0 0 0 4px rgba(196, 92, 38, 0.12); }
+    .dot.wait { background: var(--warn); }
+    .dot.ok { background: var(--ok); }
+    .dot.bad { background: var(--bad); }
 
-  .pill {
-    display: inline-flex; align-items: center; gap: 7px;
-    font-size: 12px; color: var(--ink-soft);
-    border: 1px solid var(--rule); border-radius: 999px;
-    padding: 4px 11px; background: var(--surface);
-    white-space: nowrap;
-  }
-  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-faint); flex: none; }
-  .dot.on { background: var(--ok); }
-  .dot.busy { background: var(--warn); animation: pulse 1.6s ease-in-out infinite; }
-  .dot.off { background: var(--ink-faint); }
-  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-  @media (prefers-reduced-motion: reduce) { .dot.busy { animation: none; } }
+    .banner {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      background: var(--warn-bg);
+      border: 1px solid rgba(138, 90, 18, 0.25);
+      font-size: 14px;
+    }
+    .banner[hidden], .panel[hidden], .toast[hidden], .busy[hidden] { display: none !important; }
 
-  /* ------------------------------------------------------------------ tabs */
-  .tabs { display: flex; gap: 26px; margin: 22px 0 0; border-bottom: 1px solid var(--rule); }
-  .tab {
-    appearance: none; background: none; border: 0; cursor: pointer;
-    font: inherit; color: var(--ink-faint); padding: 0 1px 12px;
-    border-bottom: 2px solid transparent; margin-bottom: -1px;
-    display: flex; align-items: center; gap: 8px;
-  }
-  .tab:hover { color: var(--ink-soft); }
-  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 500; }
-  .tab .badge {
-    font: 500 11px/1 var(--mono); color: var(--accent);
-    background: var(--accent-soft); border-radius: 999px; padding: 3px 6px;
-  }
-  .tab:focus-visible, button:focus-visible, input:focus-visible {
-    outline: 2px solid var(--accent); outline-offset: 2px;
-  }
+    .panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      padding: 18px 18px 16px;
+      margin-bottom: 16px;
+    }
+    .kicker {
+      margin: 0 0 4px;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent-ink);
+      font-weight: 600;
+    }
+    h2 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+    }
+    .lede, .hint {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
 
-  .panel[hidden] { display: none; }
-  .panel { padding-top: 28px; }
+    .row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .grow { flex: 1; }
 
-  /* ----------------------------------------------------------------- cards */
-  .card {
-    background: var(--surface); border: 1px solid var(--rule);
-    border-radius: var(--radius); box-shadow: var(--shadow);
-    padding: 18px 20px; margin-bottom: 16px;
-  }
-  .card.quiet { background: var(--sunken); box-shadow: none; }
-  .card > h2 {
-    font: 500 14px/1.4 var(--sans); margin: 0 0 3px;
-    letter-spacing: 0.01em;
-  }
-  .card > .lede { color: var(--ink-soft); font-size: 13px; margin: 0; }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--line-strong);
+      background: var(--paper);
+      color: var(--ink);
+      padding: 9px 14px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--ink); }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff8f3;
+    }
+    .btn.primary:hover:not(:disabled) { filter: brightness(1.05); }
+    .btn.ghost { background: transparent; }
+    .btn.danger { color: var(--bad); border-color: rgba(163, 59, 43, 0.35); }
+    .banner.error {
+      background: var(--bad-bg);
+      border-color: rgba(163, 59, 43, 0.28);
+    }
+    .banner .row { margin-top: 8px; }
+    .progress-panel { border-color: rgba(196, 92, 38, 0.28); }
+    .progress-copy { margin: 8px 0 12px; font-size: 14px; color: var(--ink); }
+    .progress-bar {
+      height: 6px;
+      background: var(--bg-2);
+      overflow: hidden;
+    }
+    .progress-bar > i {
+      display: block;
+      height: 100%;
+      width: 36%;
+      background: var(--accent);
+      animation: slide 1.1s ease-in-out infinite;
+    }
+    @keyframes slide {
+      0% { transform: translateX(-120%); }
+      100% { transform: translateX(320%); }
+    }
+    .preview.clickable:hover { border-color: var(--ink); }
+    .preview.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 1px;
-           background: var(--rule); border: 1px solid var(--rule);
-           border-radius: var(--radius); overflow: hidden; margin-bottom: 16px; }
-  .fact { background: var(--surface); padding: 11px 13px; }
-  .fact dt { font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-faint); margin: 0; }
-  .fact dd { margin: 4px 0 0; font-size: 14px; font-weight: 500; word-break: break-word; }
-  .fact dd.mono { font-family: var(--mono); font-size: 13px; }
+    .meter {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+    .meter-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .meter-track {
+      height: 6px;
+      background: var(--bg-2);
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0;
+      background: var(--ok);
+      transition: width 160ms linear;
+    }
+    .meter-fill.silent { background: var(--faint); }
+    .sources { margin-top: 10px; display: grid; gap: 8px; }
 
-  /* --------------------------------------------------------------- buttons */
-  button.btn {
-    appearance: none; font: 500 13px/1 var(--sans); cursor: pointer;
-    padding: 9px 15px; border-radius: var(--radius-sm);
-    border: 1px solid var(--rule-strong); background: var(--surface); color: var(--ink);
-    transition: border-color 120ms ease, color 120ms ease;
-  }
-  button.btn:hover:not(:disabled) { border-color: var(--ink-faint); }
-  button.btn.solid { background: var(--accent); border-color: var(--accent); color: #fff; }
-  @media (prefers-color-scheme: dark) { button.btn.solid { color: #10201d; } }
-  button.btn.solid:hover:not(:disabled) { filter: brightness(1.06); }
-  button.btn.danger { color: var(--danger); border-color: var(--rule-strong); }
-  button.btn.danger:hover:not(:disabled) { border-color: var(--danger); }
-  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  button.link {
-    appearance: none; border: 0; background: none; cursor: pointer;
-    font: 12px/1 var(--sans); color: var(--ink-faint); padding: 4px 6px; border-radius: 5px;
-  }
-  button.link:hover { color: var(--ink); background: var(--sunken); }
-  .actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 15px; }
+    /* Sample check — the decision surface */
+    .check {
+      padding: 22px 20px 18px;
+      border-color: rgba(196, 92, 38, 0.28);
+      background:
+        linear-gradient(180deg, #fbf7f0 0%, var(--paper) 48px);
+    }
+    body[data-phase="waitingForApproval"] .rec { opacity: 0.78; }
+    .check-head { margin-bottom: 16px; }
+    .check-head h2 { font-size: 26px; }
 
-  /* --------------------------------------------------------------- recorder */
-  .timer {
-    font: 600 40px/1 var(--mono); letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums; margin: 14px 0 2px;
-  }
-  .timer.idle { color: var(--ink-faint); }
-  .undertimer { color: var(--ink-faint); font-size: 12px; font-family: var(--mono); }
+    .compare {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    .compare th, .compare td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    .compare th {
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .compare th.mode {
+      text-transform: none;
+      letter-spacing: 0;
+      font-family: var(--serif);
+      font-size: 18px;
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .compare td.row-key {
+      width: 22%;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .compare td.winner { background: var(--ok-bg); }
+    .compare td.fail { background: var(--bad-bg); }
+    .chip {
+      display: inline-block;
+      padding: 1px 7px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border: 1px solid var(--line);
+    }
+    .chip.ok { color: var(--ok); border-color: rgba(47, 107, 79, 0.3); background: var(--ok-bg); }
+    .chip.bad { color: var(--bad); border-color: rgba(163, 59, 43, 0.3); background: var(--bad-bg); }
+    .chip.rec { color: var(--accent-ink); border-color: rgba(196, 92, 38, 0.35); background: #f6e6db; }
 
-  .levels { display: grid; gap: 8px; margin-top: 18px; }
-  .level { display: grid; grid-template-columns: 108px 1fr 74px; gap: 10px; align-items: center; font-size: 12px; }
-  .level .name { color: var(--ink-soft); }
-  .track { height: 5px; border-radius: 3px; background: var(--sunken); overflow: hidden; }
-  .track > i { display: block; height: 100%; background: var(--accent); width: 0; transition: width 120ms linear; }
-  .level.silent .track > i { background: var(--warn); }
-  .level .read { font-family: var(--mono); color: var(--ink-faint); text-align: right; }
+    .previews {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .preview {
+      border: 1px solid var(--line);
+      background: #fffdf8;
+      min-height: 180px;
+      max-height: 320px;
+      overflow: auto;
+    }
+    .preview.recommended { border-color: rgba(196, 92, 38, 0.4); }
+    .preview header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--line);
+      position: sticky;
+      top: 0;
+      background: #fffdf8;
+    }
+    .preview header strong { font-size: 14px; }
+    .preview header span { font-size: 12px; color: var(--muted); }
+    .line {
+      display: grid;
+      grid-template-columns: 52px 72px 1fr;
+      gap: 8px;
+      padding: 7px 10px;
+      border-bottom: 1px solid rgba(26, 26, 26, 0.06);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .line:last-child { border-bottom: 0; }
+    .line .t { color: var(--faint); font-variant-numeric: tabular-nums; }
+    .line .s { color: var(--accent-ink); font-weight: 600; }
+    .preview .blob {
+      padding: 10px 12px;
+      white-space: pre-wrap;
+      font-size: 13px;
+      color: var(--ink);
+    }
+    .preview .err {
+      padding: 14px 12px;
+      color: var(--bad);
+      font-size: 13px;
+    }
 
-  /* ------------------------------------------------------------------ note */
-  .notice {
-    border-left: 2px solid var(--warn); background: var(--warn-soft);
-    padding: 9px 13px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-    font-size: 13px; margin-top: 14px;
-  }
-  .notice.plain { border-left-color: var(--rule-strong); background: var(--sunken); }
-  .notice strong { font-weight: 600; }
+    .check-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
 
-  /* --------------------------------------------------------------- settings */
-  .settings { display: grid; gap: 12px; margin-top: 4px; }
-  @media (min-width: 620px) { .settings.pair { grid-template-columns: 1fr 1fr; } }
-  .setting label { display: block; font-size: 11px; letter-spacing: 0.05em;
-                   text-transform: uppercase; color: var(--ink-faint); margin-bottom: 5px; }
-  .setting select {
-    width: 100%; padding: 8px 10px; border-radius: var(--radius-sm);
-    border: 1px solid var(--rule-strong); background: var(--paper); color: var(--ink);
-    font: 13px/1.4 var(--mono);
-  }
-  .setting .why { color: var(--ink-faint); font-size: 11px; margin-top: 5px; }
+    .list { display: grid; gap: 8px; margin-top: 12px; }
+    .item {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .item:last-child { border-bottom: 0; }
+    .item a { color: var(--ink); font-weight: 600; text-decoration: none; }
+    .item a:hover { color: var(--accent-ink); }
+    .item .meta { color: var(--muted); font-size: 13px; }
 
-  /* ---------------------------------------------------------------- import */
-  .import { display: flex; gap: 9px; margin-top: 14px; flex-wrap: wrap; }
-  .import input {
-    flex: 1 1 320px; min-width: 0;
-    padding: 9px 12px; border-radius: var(--radius-sm);
-    border: 1px solid var(--rule-strong); background: var(--paper); color: var(--ink);
-    font: 13px/1.4 var(--mono);
-  }
-  .import input::placeholder { color: var(--ink-faint); font-family: var(--sans); }
+    .toast {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      background: var(--ink);
+      color: var(--bg);
+      padding: 10px 12px;
+      font-size: 14px;
+      max-width: min(420px, calc(100% - 32px));
+    }
+    .busy {
+      position: fixed;
+      inset: 0;
+      background: rgba(243, 239, 231, 0.72);
+      display: grid;
+      place-items: center;
+      font-weight: 600;
+    }
 
-  .drop {
-    margin-top: 14px; border: 1px dashed var(--rule-strong); border-radius: var(--radius);
-    padding: 20px; text-align: center; transition: border-color 120ms ease, background 120ms ease;
-  }
-  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
-  .drop .big { font-size: 14px; }
-  .drop .or { color: var(--ink-faint); font-size: 12px; margin: 8px 0; }
-  .drop input[type=file] { display: none; }
-  .drop .picked { font: 12px/1.5 var(--mono); color: var(--accent); margin-top: 8px; word-break: break-all; }
-  .bar {
-    height: 4px; border-radius: 2px; background: var(--sunken);
-    overflow: hidden; margin-top: 12px;
-  }
-  .bar > i { display: block; height: 100%; background: var(--accent); width: 0; transition: width 180ms ease; }
-
-  /* A step that is running, with the provider's own state under it. */
-  .step { display: flex; align-items: center; gap: 9px; margin-top: 4px; }
-  .step .spinner {
-    width: 11px; height: 11px; border-radius: 50%; flex: none;
-    border: 2px solid var(--rule-strong); border-top-color: var(--accent);
-    animation: spin 900ms linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .step .spinner { animation: none; } }
-  .step .what { font-size: 13px; color: var(--ink); }
-  .step .ago { font: 11px/1 var(--mono); color: var(--ink-faint); }
-  .stale { color: var(--warn); }
-
-  /* -------------------------------------------------------------- candidates */
-  .candidates { display: grid; gap: 14px; margin-top: 16px; }
-  @media (min-width: 760px) { .candidates.pair { grid-template-columns: 1fr 1fr; } }
-  .candidate { border: 1px solid var(--rule); border-radius: var(--radius); padding: 14px 15px; background: var(--paper); }
-  .candidate header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-  .candidate h3 { font: 500 13px/1 var(--mono); margin: 0; color: var(--accent); }
-  .candidate .measured { list-style: none; margin: 11px 0 0; padding: 0; font-size: 12px; color: var(--ink-soft); }
-  .candidate .measured li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px dotted var(--rule); }
-  .candidate .measured li:last-child { border-bottom: 0; }
-  .candidate .measured b { font-weight: 500; font-family: var(--mono); color: var(--ink); }
-  .excerpt {
-    margin-top: 12px; padding: 11px 12px; border-radius: var(--radius-sm);
-    background: var(--sunken); font: 12px/1.65 var(--mono);
-    white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow-y: auto;
-  }
-
-  /* ------------------------------------------------------------------ lists */
-  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
-  .toolbar input[type=search] {
-    flex: 1; padding: 9px 12px; border-radius: var(--radius-sm);
-    border: 1px solid var(--rule-strong); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px;
-  }
-  .toolbar .count { color: var(--ink-faint); font-size: 12px; font-family: var(--mono); white-space: nowrap; }
-
-  ul.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
-  ul.rows > li {
-    border: 1px solid var(--rule); border-radius: var(--radius);
-    padding: 12px 14px; background: var(--surface);
-  }
-  .rowhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 5px; }
-  .stamp { font: 11px/1 var(--mono); color: var(--ink-faint); }
-  .body { white-space: pre-wrap; word-break: break-word; font-size: 14px; }
-  .rowmeta { display: flex; gap: 8px; align-items: center; }
-
-  .meetingrow { display: flex; justify-content: space-between; gap: 14px; align-items: center; }
-  .meetingrow .who { min-width: 0; }
-  .meetingrow .title { font-weight: 500; overflow-wrap: anywhere; }
-  .meetingrow .sub { font: 11px/1.5 var(--mono); color: var(--ink-faint); margin-top: 2px; }
-  .tag {
-    font: 500 10px/1 var(--sans); letter-spacing: 0.06em; text-transform: uppercase;
-    padding: 4px 7px; border-radius: 999px; white-space: nowrap;
-    color: var(--ink-faint); background: var(--sunken);
-  }
-  .tag.done { color: var(--ok); background: var(--accent-soft); }
-
-  .empty {
-    border: 1px dashed var(--rule-strong); border-radius: var(--radius);
-    padding: 34px 20px; text-align: center; color: var(--ink-faint); font-size: 14px;
-  }
-  .empty b { display: block; color: var(--ink-soft); font-weight: 500; margin-bottom: 4px; }
-
-  .footnote { color: var(--ink-faint); font-size: 12px; margin-top: 22px; line-height: 1.7; }
-  code { font: 12px/1 var(--mono); background: var(--sunken); padding: 2px 5px; border-radius: 4px; }
-</style>
+    @media (max-width: 720px) {
+      .previews { grid-template-columns: 1fr; }
+      .compare td.row-key { width: 30%; }
+      .line { grid-template-columns: 44px 64px 1fr; }
+      header.top { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
 </head>
 <body>
-<div class="shell">
-
-  <header class="top">
-    <h1 class="wordmark">Nextbase<span>&nbsp;/ local</span></h1>
-    <div class="spacer"></div>
-    <span class="pill" id="headline"><i class="dot"></i><span>loading</span></span>
-  </header>
-
-  <div class="tabs" role="tablist">
-    <button class="tab" role="tab" id="tab-wisper" aria-selected="true" aria-controls="panel-wisper">Wisper</button>
-    <button class="tab" role="tab" id="tab-meeting" aria-selected="false" aria-controls="panel-meeting">
-      Meeting <span class="badge" id="meeting-badge" hidden></span>
-    </button>
-  </div>
-
-  <!-- ------------------------------------------------------------ Wisper -->
-  <section class="panel" id="panel-wisper" role="tabpanel" aria-labelledby="tab-wisper">
-    <div class="card" id="wisper-settings"></div>
-    <dl class="facts" id="wisper-facts"></dl>
-
-    <div class="toolbar">
-      <input type="search" id="q" placeholder="Search transcripts" autocomplete="off" aria-label="Search transcripts">
-      <span class="count" id="count"></span>
-    </div>
-
-    <ul class="rows" id="transcripts"></ul>
-    <div class="empty" id="transcripts-empty" hidden>
-      <b>No transcripts yet</b>
-      Hold your dictation shortcut and speak.
-    </div>
-  </section>
-
-  <!-- ----------------------------------------------------------- Meeting -->
-  <section class="panel" id="panel-meeting" role="tabpanel" aria-labelledby="tab-meeting" hidden>
-    <div class="card" id="meeting-settings"></div>
-    <dl class="facts" id="meeting-facts"></dl>
-    <div id="meeting-live"></div>
-
-    <h2 class="wordmark" style="font-size:15px;margin:26px 0 12px">Past meetings</h2>
-    <ul class="rows" id="meetings"></ul>
-    <div class="empty" id="meetings-empty" hidden>
-      <b>No meetings yet</b>
-      Record one, or transcribe a file you already have.
-    </div>
-
-    <p class="footnote">
-      Speaker labels are generic and are not matched to people. Timestamps are
-      phrase-level. Language detection reports which language was heard, not whether the
-      words are correct — check names, numbers and commitments against the audio.
-    </p>
-  </section>
-</div>
-
-<script>
-'use strict';
-
-const escapeHtml = (value) => String(value ?? '').replace(/[&<>"]/g, (c) =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-const clock = (seconds) => {
-  const total = Math.max(0, Math.round(Number(seconds) || 0));
-  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
-  const pad = (n) => String(n).padStart(2, '0');
-  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
-};
-
-async function getJson(path) {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
-}
-
-async function post(path, body) {
-  const response = await fetch(path, {
-    method: 'POST',
-    headers: body ? { 'content-type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || `Request failed: HTTP ${response.status}`);
-  return payload;
-}
-
-// ------------------------------------------------------------------- tabs
-
-const TABS = ['wisper', 'meeting'];
-let activeTab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1)
-  : (localStorage.getItem('nextbase.tab') || 'wisper');
-
-function selectTab(name) {
-  activeTab = TABS.includes(name) ? name : 'wisper';
-  for (const tab of TABS) {
-    document.getElementById(`tab-${tab}`).setAttribute('aria-selected', String(tab === activeTab));
-    document.getElementById(`panel-${tab}`).hidden = tab !== activeTab;
-  }
-  localStorage.setItem('nextbase.tab', activeTab);
-  history.replaceState(null, '', `#${activeTab}`);
-  // Refresh immediately so a freshly shown panel is never a stale one.
-  refresh();
-}
-
-for (const tab of TABS) {
-  document.getElementById(`tab-${tab}`).addEventListener('click', () => selectTab(tab));
-}
-
-// ----------------------------------------------------------------- Wisper
-
-let transcripts = [];
-
-function fact(label, value, mono) {
-  return `<div class="fact"><dt>${escapeHtml(label)}</dt>
-    <dd${mono ? ' class="mono"' : ''}>${escapeHtml(value)}</dd></div>`;
-}
-
-const option = (value, label, selected, disabled) =>
-  `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}${
-    disabled ? ' disabled' : ''}>${escapeHtml(label)}</option>`;
-
-function renderWisperSettings(state) {
-  const models = state.models || [];
-  const current = state.setup?.model;
-  document.getElementById('wisper-settings').innerHTML = `
-    <h2>Dictation model</h2>
-    <p class="lede">What Wisper transcribes your hold-to-talk clips with.</p>
-    <div class="settings">
-      <div class="setting">
-        <label for="wisper-model">Model</label>
-        <select id="wisper-model" data-set="wisper">
-          ${models.map((entry) => option(
-            entry.model,
-            entry.hasKey ? entry.label : `${entry.label} — no key saved`,
-            entry.model === current,
-            !entry.hasKey,
-          )).join('')}
-        </select>
-        <div class="why">Provider and model change together. Meetings are separate —
-          see the Meeting tab.</div>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <div class="brand">Meeting Agent</div>
+        <div class="sub">Record, check a sample, then keep the better transcript.</div>
       </div>
-    </div>`;
-}
-
-function renderMeetingSettings(setup) {
-  if (!setup) return;
-  document.getElementById('meeting-settings').innerHTML = `
-    <h2>Meeting models</h2>
-    <p class="lede">Independent of Wisper. The API key is shared; the model is not.</p>
-    <div class="settings pair">
-      <div class="setting">
-        <label for="meeting-model">Transcription</label>
-        <select id="meeting-model" data-set="meeting-model">
-          ${(setup.models || []).map((entry) => option(
-            entry.model, entry.label, entry.model === setup.model, false)).join('')}
-        </select>
-        <div class="why">${setup.supportsMode
-          ? 'Has transcribe and codemix modes, so the sample check can compare them.'
-          : 'No mode choice, so the sample check transcribes once instead of comparing two.'}</div>
-      </div>
-      <div class="setting">
-        <label for="meeting-mode">Mode</label>
-        <select id="meeting-mode" data-set="meeting-mode"${setup.supportsMode ? '' : ' disabled'}>
-          ${(setup.modes || []).map((entry) => option(
-            entry.mode,
-            `${entry.mode} — ${entry.describe}`,
-            entry.mode === setup.mode,
-            false,
-          )).join('')}
-        </select>
-        <div class="why">${!setup.supportsMode
-          ? 'This model takes no mode.'
-          : (setup.modes || []).find((m) => m.mode === setup.mode)?.compared !== false
-            ? 'The sample check compares transcribe against codemix.'
-            : 'Pinned, so the sample check transcribes once instead of comparing a pair.'}</div>
-      </div>
-      <div class="setting">
-        <label for="meeting-summary">Summary</label>
-        <select id="meeting-summary" data-set="meeting-summary">
-          ${(setup.summaryModels || []).map((model) => option(
-            model, model, model === setup.summaryModel, false)).join('')}
-        </select>
-        <div class="why">Groq chat model that writes the notes and action items.</div>
-      </div>
-    </div>`;
-}
-
-function renderWisper(state) {
-  renderWisperSettings(state);
-  const setup = state.setup || {};
-  document.getElementById('wisper-facts').innerHTML = [
-    fact('Provider', setup.provider || 'not set'),
-    fact('Model', setup.model || 'not set', true),
-    fact('Dictation', setup.shortcut || 'not set', true),
-    fact('Polish', setup.polishShortcut || 'not set', true),
-    fact('Spell fix', setup.spellShortcut || 'not set', true),
-    fact('Auto polish', setup.autoPolish ? 'on' : 'off'),
-  ].join('');
-  renderTranscripts();
-}
-
-function renderTranscripts() {
-  const query = document.getElementById('q').value.trim().toLowerCase();
-  const rows = query
-    ? transcripts.filter((item) => (item.text || '').toLowerCase().includes(query))
-    : transcripts;
-
-  document.getElementById('count').textContent =
-    transcripts.length ? `${rows.length}/${transcripts.length}` : '';
-  document.getElementById('transcripts-empty').hidden = transcripts.length > 0;
-
-  document.getElementById('transcripts').innerHTML = rows.map((item) => `<li>
-    <div class="rowhead">
-      <span class="stamp">${escapeHtml(item.createdAt)}${
-        item.source ? ` &middot; ${escapeHtml(item.source)}` : ''}</span>
-      <span class="rowmeta">
-        <button class="link" data-copy="${escapeHtml(item.id)}">Copy</button>
-        <button class="link" data-delete="${escapeHtml(item.id)}">Delete</button>
-      </span>
-    </div>
-    <div class="body">${escapeHtml(item.text)}</div>
-  </li>`).join('');
-}
-
-// ---------------------------------------------------------------- Meeting
-
-const PHASE = {
-  'starting': 'Opening the microphone and system audio',
-  'recording': 'Recording',
-  'stopping': 'Finalizing the recording',
-  'recorded': 'Recorded, not yet transcribed',
-  'sampling': 'Transcribing a sample in both modes',
-  'awaiting-approval': 'Waiting for you to choose',
-  'transcribing': 'Transcribing the full recording',
-  'summarising': 'Writing the summary and action items',
-  'done': 'Finished',
-  'failed': 'Failed',
-};
-
-const importBox = () => `<div class="drop" id="drop">
-    <div class="big">Drop an audio file here</div>
-    <div class="or">or</div>
-    <label class="btn" for="file-input" style="display:inline-block">Choose a file…</label>
-    <input type="file" id="file-input" accept="audio/*,video/mp4,.m4a,.wav,.mp3,.flac,.ogg,.opus,.webm">
-    ${pickedName ? `<div class="picked">${escapeHtml(pickedName)}</div>` : ''}
-    ${uploadPercent != null ? `<div class="bar"><i style="width:${uploadPercent}%"></i></div>` : ''}
-  </div>
-  <div class="import">
-    <input id="import-source" placeholder="…or paste a path on this machine, or an https:// URL"
-           aria-label="Audio file path or URL" value="${escapeHtml(importDraft)}">
-    <button class="btn" data-action="import">Transcribe</button>
-  </div>`;
-
-let importDraft = '';
-let pickedName = '';
-let uploadPercent = null;
-
-function levelRow(level) {
-  // Scaled by RMS, not peak: one click would otherwise peg the meter for a minute.
-  const width = Math.min(100, Math.round((level.rms || 0) * 900));
-  return `<div class="level${level.silent ? ' silent' : ''}">
-    <span class="name">${escapeHtml(level.source)}</span>
-    <span class="track"><i style="width:${width}%"></i></span>
-    <span class="read">${level.silent ? 'silent' : (level.peak || 0).toFixed(3)}</span>
-  </div>`;
-}
-
-function candidateCard(candidate) {
-  if (candidate.error) {
-    return `<div class="candidate">
-      <header><h3>${escapeHtml(candidate.mode)}</h3></header>
-      <div class="notice" style="margin-top:10px">Failed: ${escapeHtml(candidate.error)}</div>
-    </div>`;
-  }
-  const coverage = candidate.coveredSeconds == null
-    ? 'no timestamps'
-    : `${clock(candidate.coveredSeconds)} of ${clock(candidate.sampleSeconds)}`;
-
-  return `<div class="candidate">
-    <header>
-      <h3>${escapeHtml(candidate.mode)}</h3>
-      <button class="btn solid" data-approve="${escapeHtml(candidate.mode)}">Use this</button>
+      <div class="status-pill"><span class="dot" id="statusDot"></span><span id="statusText">Idle</span></div>
     </header>
-    <ul class="measured">
-      <li><span>Took</span><b>${clock(candidate.elapsedSeconds)}</b></li>
-      <li><span>Coverage</span><b>${escapeHtml(coverage)}</b></li>
-      <li><span>Language detected</span><b>${escapeHtml(candidate.detectedLanguage || 'not reported')}</b></li>
-      <li><span>Segments</span><b>${candidate.segmentCount}</b></li>
-      <li><span>Speaker labels</span><b>${candidate.speakerLabels}</b></li>
-      <li><span>Overlapping</span><b>${candidate.overlappingSegments}</b></li>
-    </ul>
-    <div class="excerpt">${escapeHtml(candidate.text || '(empty)')}</div>
-  </div>`;
-}
 
-/// The pipeline's own last word on what it is doing.
-function stepLine(meeting) {
-  if (!meeting.progress) return '';
-  const age = meeting.progressAgeSeconds;
-  // A step that has not spoken in two minutes is worth flagging: Batch jobs queue, but
-  // silence and a hang look the same without this.
-  const stale = age != null && age > 120;
-  return `<div class="step">
-    <span class="spinner"></span>
-    <span class="what">${escapeHtml(meeting.progress)}</span>
-    ${age != null ? `<span class="ago${stale ? ' stale' : ''}">${clock(age)} ago</span>` : ''}
-  </div>`;
-}
-
-function renderMeetingFacts(setup) {
-  if (!setup) return;
-  // Shown because the two tools share one config file: this makes it plain that the
-  // meeting model is its own setting and not Wisper's.
-  document.getElementById('meeting-facts').innerHTML = [
-    fact('Transcription', setup.model || 'not set', true),
-    fact('Summary', setup.summaryModel || 'not set', true),
-    fact('Sarvam key', setup.hasKey ? 'saved' : 'missing'),
-    fact('Sample gate', setup.gate ? 'on' : 'off'),
-    fact('Mode', setup.mode || 'not pinned', true),
-  ].join('');
-}
-
-function renderMeeting(meeting) {
-  renderMeetingFacts(meeting.setup);
-  renderMeetingSettings(meeting.setup);
-  const host = document.getElementById('meeting-live');
-  const badge = document.getElementById('meeting-badge');
-
-  if (!meeting.active) {
-    badge.hidden = !meeting.unfinished;
-    badge.textContent = meeting.unfinished || '';
-
-    host.innerHTML = `<div class="card">
-      <h2>Ready</h2>
-      <p class="lede">Records your microphone and the other participants together.</p>
-      <div class="timer idle">0:00</div>
-      <div class="actions">
-        <button class="btn solid" data-action="start">Start recording</button>
-      </div>
-      ${importBox()}
-      ${meeting.unfinished ? `<div class="notice">
-        <strong>${meeting.unfinished}</strong> recorded meeting${meeting.unfinished === 1 ? '' : 's'}
-        ${meeting.unfinished === 1 ? 'was' : 'were'} never transcribed.
-        <button class="link" data-action="process" style="margin-left:4px">Transcribe the latest</button>
-      </div>` : ''}
-    </div>`;
-    return;
-  }
-
-  badge.hidden = false;
-  badge.textContent = meeting.capturing ? 'REC' : (meeting.processing ? '···' : '1');
-
-  const levels = (meeting.sourceLevels || []).map(levelRow).join('');
-  const silent = (meeting.sourceLevels || []).filter((level) => level.silent);
-  let html = '';
-
-  if (meeting.capturing) {
-    html += `<div class="card">
-      <h2>${escapeHtml(PHASE[meeting.phase] || meeting.phase)}</h2>
-      <p class="lede">${escapeHtml(meeting.id)}</p>
-      <div class="timer">${clock(meeting.elapsedSeconds)}</div>
-      <div class="undertimer">${meeting.onDiskSeconds != null
-        ? `${clock(meeting.onDiskSeconds)} written to disk`
-        : 'opening devices'}</div>
-      ${levels ? `<div class="levels">${levels}</div>` : ''}
-      <div class="actions">
-        <button class="btn solid" data-action="stop"${meeting.phase === 'stopping' ? ' disabled' : ''}>
-          ${meeting.phase === 'stopping' ? 'Stopping…' : 'Stop and transcribe'}</button>
-      </div>
-    </div>`;
-  } else {
-    html += `<div class="card">
-      <h2>${escapeHtml(PHASE[meeting.phase] || meeting.phase)}</h2>
-      <p class="lede">${escapeHtml(meeting.id)}</p>
-      ${meeting.recordedSeconds != null ? `<div class="timer">${clock(meeting.recordedSeconds)}</div>` : ''}
-      ${meeting.processing ? stepLine(meeting) : ''}
-      ${levels ? `<div class="levels">${levels}</div>` : ''}
-      ${meeting.processing ? `<div class="notice plain">Sarvam Batch jobs queue, so this can take
-        several minutes. Safe to close this tab — it keeps running.</div>` : ''}
-      ${meeting.gateBlocked ? `<div class="notice">${escapeHtml(meeting.gateBlocked)}</div>` : ''}
-      ${meeting.phase === 'recorded' ? `<div class="actions">
-        <button class="btn solid" data-action="process">Transcribe it</button></div>` : ''}
-    </div>`;
-  }
-
-  for (const level of silent) {
-    html += `<div class="notice"><strong>${escapeHtml(level.source)}</strong> was silent for the
-      whole recording, so anything from that side is missing from the transcript.</div>`;
-  }
-  if (meeting.error) {
-    html += `<div class="notice">${escapeHtml(meeting.error)}</div>`;
-  }
-
-  if (meeting.phase === 'awaiting-approval' && meeting.sample) {
-    const sample = meeting.sample;
-    const usable = (sample.candidates || []).length;
-    html += `<div class="card">
-      <h2>Which transcription is good enough?</h2>
-      <p class="lede">Sample: ${clock(sample.windowSeconds)} taken from
-        ${clock(sample.windowStartSeconds)}, RMS ${(sample.windowRms || 0).toFixed(4)}</p>
-      ${(sample.windowRms || 0) < 0.005 ? `<div class="notice">That window is nearly silent,
-        so neither transcript means much.</div>` : ''}
-      <div class="candidates${usable > 1 ? ' pair' : ''}">
-        ${(sample.candidates || []).map(candidateCard).join('')}
-      </div>
-      <div class="actions">
-        <button class="btn danger" data-action="reject">Reject — do not transcribe</button>
-      </div>
-    </div>`;
-  }
-
-  host.innerHTML = html;
-}
-
-function renderMeetingHistory(meetings) {
-  document.getElementById('meetings-empty').hidden = meetings.length > 0;
-  document.getElementById('meetings').innerHTML = meetings.map((meeting) => `<li>
-    <div class="meetingrow">
-      <span class="who">
-        <div class="title">${escapeHtml(meeting.title || meeting.id)}</div>
-        <div class="sub">${escapeHtml(meeting.id)}${
-          meeting.seconds != null ? ` &middot; ${clock(meeting.seconds)}` : ''}</div>
-      </span>
-      <span class="rowmeta">
-        <span class="tag${meeting.transcribed ? ' done' : ''}">${
-          meeting.transcribed ? 'notes ready' : 'not transcribed'}</span>
-        <button class="link" data-path="${escapeHtml(meeting.directory)}">Copy path</button>
-      </span>
+    <div class="banner" id="setupBanner" hidden>
+      <div id="setupText"></div>
+      <div class="hint">Run <code>nbmeet setup</code></div>
     </div>
-  </li>`).join('');
-}
 
-// --------------------------------------------------------------- headline
+    <div class="banner error" id="errorBanner" hidden>
+      <div>
+        <strong id="errorTitle">Something failed</strong>
+        <div id="errorText"></div>
+        <div class="row">
+          <button class="btn" type="button" id="errorRetry">Retry</button>
+          <button class="btn ghost" type="button" id="errorDismiss">Dismiss</button>
+        </div>
+      </div>
+    </div>
 
-function renderHeadline(state, meeting) {
-  const element = document.getElementById('headline');
-  if (meeting && meeting.active && meeting.capturing) {
-    element.innerHTML = `<i class="dot busy"></i><span>recording ${clock(meeting.elapsedSeconds)}</span>`;
-    return;
-  }
-  if (meeting && meeting.active && meeting.processing) {
-    element.innerHTML = '<i class="dot busy"></i><span>transcribing</span>';
-    return;
-  }
-  const listeners = state ? state.listeners : null;
-  if (listeners === 1) element.innerHTML = '<i class="dot on"></i><span>listener running</span>';
-  else if (listeners === 0) element.innerHTML = '<i class="dot off"></i><span>listener stopped</span>';
-  else if (listeners != null) element.innerHTML = `<i class="dot busy"></i><span>${listeners} listeners</span>`;
-}
+    <section class="panel progress-panel" id="progressCard" hidden>
+      <p class="kicker">In progress</p>
+      <h2 id="progressTitle">Working</h2>
+      <p class="progress-copy" id="progressText" aria-live="polite"></p>
+      <div class="progress-bar" aria-hidden="true"><i></i></div>
+      <p class="hint" id="progressHint"></p>
+    </section>
 
-// ---------------------------------------------------------------- refresh
+    <section class="panel check" id="checkCard" hidden>
+      <div class="check-head">
+        <p class="kicker">Sample check</p>
+        <h2>Which transcript is good enough?</h2>
+        <p class="lede" id="checkMeta"></p>
+      </div>
+      <div id="checkCompare"></div>
+      <div class="previews" id="checkPreviews"></div>
+      <div class="check-actions" id="checkActions"></div>
+    </section>
 
-let lastState = null;
-let lastMeeting = null;
+    <section class="panel rec" id="recCard">
+      <p class="kicker">Recording</p>
+      <h2 id="recTitle">No meeting yet</h2>
+      <p class="lede" id="recMeta">Start a meeting. After you stop, a sample is checked before the full transcript.</p>
+      <div class="row" style="margin-top:14px">
+        <button class="btn primary" id="startBtn" type="button">Start meeting</button>
+        <button class="btn" id="stopBtn" type="button" hidden>Stop</button>
+        <button class="btn danger ghost" id="discardBtn" type="button" hidden>Discard</button>
+      </div>
+      <p class="hint" id="recHint"></p>
+      <div class="meter" id="recMeter" hidden>
+        <div class="meter-label"><span>Level</span><span id="recMeterLabel">silent</span></div>
+        <div class="meter-track"><div class="meter-fill" id="recMeterFill"></div></div>
+        <div class="sources" id="recSources"></div>
+      </div>
+    </section>
 
-async function refreshWisper() {
-  lastState = await getJson('/api/state');
-  transcripts = lastState.history || [];
-  renderWisper(lastState);
-}
+    <section class="panel">
+      <p class="kicker">Library</p>
+      <h2>Recent meetings</h2>
+      <div class="list" id="recentList"></div>
+      <p class="hint" id="recentEmpty">Nothing saved yet.</p>
+    </section>
+  </div>
 
-async function refreshMeeting() {
-  lastMeeting = await getJson('/api/meeting');
-  // A redraw mid-upload would drop the file input's state and the progress bar.
-  if (uploadPercent != null) return;
-  // Nor while a dropdown is open: redrawing would close it under the pointer.
-  if (document.activeElement?.tagName === 'SELECT') return;
-  // Keep whatever is being typed: this redraws every second while recording.
-  const field = document.getElementById('import-source');
-  if (field) importDraft = field.value;
-  const focused = document.activeElement === field;
-  const caret = focused ? field.selectionStart : null;
+  <div class="toast" id="toast" hidden></div>
+  <div class="busy" id="busy" hidden>Working…</div>
 
-  renderMeeting(lastMeeting);
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const state = { busy: false, retry: null, pollFails: 0 };
 
-  const replaced = document.getElementById('import-source');
-  if (focused && replaced) {
-    replaced.focus();
-    if (caret != null) replaced.setSelectionRange(caret, caret);
-  }
-}
+    const PHASE_LABEL = {
+      recording: "Recording",
+      recorded: "Recorded",
+      sampling: "Checking sample",
+      waitingForApproval: "Needs your check",
+      transcribing: "Transcribing",
+      summarizing: "Writing notes",
+      completed: "Done",
+      failed: "Failed",
+      discarded: "Discarded",
+    };
 
-async function refresh() {
-  const jobs = [];
-  // The meeting endpoint is cheap; /api/state enumerates every process to count
-  // listeners, so it is only fetched when its own tab is showing.
-  jobs.push(refreshMeeting().catch(() => {}));
-  if (activeTab === 'wisper' || lastState === null) jobs.push(refreshWisper().catch(() => {}));
-  await Promise.all(jobs);
+    const PROCESS_PHASES = new Set(["sampling", "transcribing", "summarizing"]);
 
-  renderHeadline(lastState, lastMeeting);
-  if (activeTab === 'meeting') {
-    getJson('/api/meeting/history').then(renderMeetingHistory).catch(() => {});
-  }
-}
-
-// ----------------------------------------------------------------- events
-
-document.getElementById('q').addEventListener('input', renderTranscripts);
-
-// ------------------------------------------------------------------ upload
-
-/// XHR rather than fetch: a large audio file deserves a progress bar, and fetch has no
-/// upload progress event.
-function uploadFile(file) {
-  return new Promise((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open('POST', `/api/meeting/upload?name=${encodeURIComponent(file.name)}`);
-    request.setRequestHeader('content-type', 'application/octet-stream');
-
-    request.upload.addEventListener('progress', (event) => {
-      if (!event.lengthComputable) return;
-      uploadPercent = Math.round((event.loaded / event.total) * 100);
-      renderMeeting(lastMeeting || { active: false, unfinished: 0 });
-    });
-    request.addEventListener('load', () => {
-      uploadPercent = null;
-      let payload = {};
-      try { payload = JSON.parse(request.responseText); } catch (_) {}
-      if (request.status >= 200 && request.status < 300) resolve(payload);
-      else reject(new Error(payload.error || `Upload failed: HTTP ${request.status}`));
-    });
-    request.addEventListener('error', () => {
-      uploadPercent = null;
-      reject(new Error('The upload failed.'));
-    });
-    request.send(file);
-  });
-}
-
-async function sendFile(file) {
-  if (!file) return;
-  pickedName = `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB`;
-  uploadPercent = 0;
-  renderMeeting(lastMeeting || { active: false, unfinished: 0 });
-  try {
-    await uploadFile(file);
-    pickedName = '';
-  } catch (error) {
-    pickedName = '';
-    alert(error.message);
-  }
-  await refresh();
-}
-
-document.addEventListener('change', async (event) => {
-  if (event.target.id === 'file-input') {
-    sendFile(event.target.files[0]);
-    return;
-  }
-
-  const target = event.target.dataset?.set;
-  if (!target) return;
-  event.target.disabled = true;
-  try {
-    if (target === 'wisper') {
-      const result = await post('/api/wisper/model', { model: event.target.value });
-      if (result.restartRequired) {
-        // The listener reads config once, at startup.
-        alert(`Dictation now uses ${result.provider} / ${result.model}.\n\nRun "wisper restart" to pick it up.`);
+    async function api(path, options = {}) {
+      let response;
+      try {
+        response = await fetch(path, {
+          headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+          ...options,
+        });
+      } catch (error) {
+        throw Object.assign(new Error("Cannot reach the dashboard. Is nbmeet open still running?"), {
+          retryable: true,
+        });
       }
-    } else if (target === 'meeting-model') {
-      await post('/api/meeting/model', { model: event.target.value });
-    } else if (target === 'meeting-summary') {
-      await post('/api/meeting/model', { summaryModel: event.target.value });
-    } else if (target === 'meeting-mode') {
-      await post('/api/meeting/model', { mode: event.target.value });
+      const text = await response.text();
+      let data = {};
+      try { data = text ? JSON.parse(text) : {}; } catch { data = { error: text }; }
+      if (!response.ok) {
+        const err = new Error(data.error || data.message || response.statusText || "Request failed");
+        err.retryable = response.status >= 500 || response.status === 409;
+        err.status = response.status;
+        throw err;
+      }
+      return data;
     }
-  } catch (error) {
-    alert(error.message);
-  }
-  event.target.disabled = false;
-  await refresh();
-});
 
-// Drag and drop over the whole zone, not just the button.
-for (const type of ['dragenter', 'dragover']) {
-  document.addEventListener(type, (event) => {
-    const zone = event.target.closest('#drop');
-    if (!zone) return;
-    event.preventDefault();
-    zone.classList.add('over');
-  });
-}
-document.addEventListener('dragleave', (event) => {
-  event.target.closest('#drop')?.classList.remove('over');
-});
-document.addEventListener('drop', (event) => {
-  const zone = event.target.closest('#drop');
-  if (!zone) return;
-  event.preventDefault();
-  zone.classList.remove('over');
-  sendFile(event.dataTransfer?.files?.[0]);
-});
-// Anywhere else, a dropped file would navigate away and lose the page.
-window.addEventListener('dragover', (event) => event.preventDefault());
-window.addEventListener('drop', (event) => event.preventDefault());
-
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && event.target.id === 'import-source') {
-    document.querySelector('[data-action="import"]')?.click();
-  }
-});
-
-document.addEventListener('click', async (event) => {
-  const copy = event.target.closest('[data-copy]');
-  if (copy) {
-    const item = transcripts.find((entry) => entry.id === copy.dataset.copy);
-    if (item) await navigator.clipboard.writeText(item.text);
-    copy.textContent = 'Copied';
-    setTimeout(() => { copy.textContent = 'Copy'; }, 1200);
-    return;
-  }
-
-  const path = event.target.closest('[data-path]');
-  if (path) {
-    await navigator.clipboard.writeText(path.dataset.path);
-    path.textContent = 'Copied';
-    setTimeout(() => { path.textContent = 'Copy path'; }, 1200);
-    return;
-  }
-
-  const remove = event.target.closest('[data-delete]');
-  if (remove) {
-    await fetch(`/api/history/${encodeURIComponent(remove.dataset.delete)}`, { method: 'DELETE' });
-    await refreshWisper();
-    return;
-  }
-
-  const approve = event.target.closest('[data-approve]');
-  if (approve) {
-    approve.disabled = true;
-    try {
-      await post(`/api/meeting/approve/${encodeURIComponent(approve.dataset.approve)}`);
-    } catch (error) {
-      alert(error.message);
-      approve.disabled = false;
+    function toast(message) {
+      const el = $("toast");
+      el.textContent = message;
+      el.hidden = false;
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { el.hidden = true; }, 3200);
     }
-    await refresh();
-    return;
-  }
 
-  const action = event.target.closest('[data-action]');
-  if (!action) return;
+    function showError(title, message, retry) {
+      $("errorTitle").textContent = title;
+      $("errorText").textContent = message;
+      $("errorBanner").hidden = false;
+      state.retry = retry || null;
+      $("errorRetry").hidden = !state.retry;
+    }
 
-  action.disabled = true;
-  try {
-    switch (action.dataset.action) {
-      case 'start': await post('/api/meeting/start'); break;
-      // `process` and `stop` are the same endpoint: both mean "take it from here".
-      case 'stop':
-      case 'process': await post('/api/meeting/stop'); break;
-      case 'reject': await post('/api/meeting/reject'); break;
-      case 'import': {
-        const field = document.getElementById('import-source');
-        const source = (field?.value || '').trim();
-        if (!source) { field?.focus(); break; }
-        await post('/api/meeting/audio', { source });
-        importDraft = '';
-        break;
+    function clearError() {
+      $("errorBanner").hidden = true;
+      state.retry = null;
+    }
+
+    function setBusy(on, label) {
+      state.busy = on;
+      document.documentElement.dataset.busy = on ? "1" : "0";
+      $("busy").hidden = !on;
+      if (label) $("busy").textContent = label;
+      document.querySelectorAll("button").forEach((btn) => {
+        if (btn.id === "errorDismiss") return;
+        btn.disabled = on;
+      });
+    }
+
+    function fmtDuration(seconds) {
+      const total = Math.max(0, Math.round(Number(seconds) || 0));
+      const m = Math.floor(total / 60);
+      const s = total % 60;
+      return `${m}:${String(s).padStart(2, "0")}`;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function parsePreview(text) {
+      const lines = String(text || "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+      return lines.map((line) => {
+        const match = line.match(/^\[([^\]]+)\]\s*([^:]+):\s*(.*)$/);
+        if (!match) return { raw: line };
+        return { t: match[1], s: match[2].trim(), text: match[3] };
+      });
+    }
+
+    function coverageLabel(candidate) {
+      if (candidate.coverageSeconds == null) return "unknown";
+      const sample = candidate.sampleSeconds || 0;
+      const covered = candidate.coverageSeconds;
+      const pct = sample > 0 ? Math.round((covered / sample) * 100) : 0;
+      return `${fmtDuration(covered)} / ${fmtDuration(sample)} · ${pct}%`;
+    }
+
+    function renderSetup(data) {
+      const missing = [];
+      if (!data.ready?.sarvam) missing.push("Sarvam");
+      if (!data.ready?.groq) missing.push("Groq");
+      const banner = $("setupBanner");
+      if (!missing.length) {
+        banner.hidden = true;
+        return;
+      }
+      banner.hidden = false;
+      $("setupText").textContent = `Missing ${missing.join(" and ")} — setup is incomplete.`;
+    }
+
+    function renderProgress(meeting) {
+      const card = $("progressCard");
+      const phase = meeting?.phase;
+      const processing = !!(meeting && (meeting.processing || PROCESS_PHASES.has(phase)));
+      if (!processing) {
+        card.hidden = true;
+        return;
+      }
+      card.hidden = false;
+      $("progressTitle").textContent = PHASE_LABEL[phase] || "Working";
+      $("progressText").textContent = meeting.progress
+        || "This can sit in Sarvam's queue. Leave this tab open.";
+      const age = meeting.progressAgeSeconds;
+      $("progressHint").textContent = age == null
+        ? "Waiting for the first progress update…"
+        : `Last update ${Math.round(age)}s ago`;
+    }
+
+    function renderRecording(meeting) {
+      const phase = meeting?.phase || "idle";
+      const capturing = meeting?.capturing;
+      const canStart = !meeting || ["completed", "failed", "discarded"].includes(phase);
+      $("startBtn").hidden = !canStart;
+      $("stopBtn").hidden = !capturing;
+      $("discardBtn").hidden = true;
+      $("recTitle").textContent = meeting
+        ? (PHASE_LABEL[phase] || phase)
+        : "No meeting yet";
+      $("recMeta").textContent = meeting
+        ? `${meeting.id} · ${fmtDuration(meeting.elapsedSeconds)}`
+        : "Start a meeting. After you stop, a sample is checked before the full transcript.";
+      const hint = meeting?.error && phase === "failed"
+        ? meeting.error
+        : (meeting?.progress || "");
+      $("recHint").textContent = hint;
+      $("recHint").style.color = phase === "failed" ? "var(--bad)" : "";
+
+      const sources = meeting?.sources || [];
+      const loudest = sources.reduce((max, src) => Math.max(max, src.peak || 0), 0);
+      $("recMeter").hidden = !capturing;
+      $("recMeterFill").style.width = `${Math.min(100, loudest * 140)}%`;
+      $("recMeterFill").classList.toggle("silent", loudest < 0.02);
+      $("recMeterLabel").textContent = loudest < 0.02 ? "silent" : "live";
+      $("recSources").innerHTML = sources.map((src) => `
+        <div class="meter-label"><span>${escapeHtml(src.source)}</span><span>${src.silent ? "silent" : "ok"}</span></div>
+        <div class="meter-track"><div class="meter-fill ${src.silent ? "silent" : ""}" style="width:${Math.min(100, (src.peak || 0) * 140)}%"></div></div>
+      `).join("");
+    }
+
+    function renderStatus(meeting) {
+      const phase = meeting?.phase || "idle";
+      document.body.dataset.phase = phase;
+      const dot = $("statusDot");
+      dot.className = "dot";
+      if (meeting?.capturing) dot.classList.add("live");
+      else if (PROCESS_PHASES.has(phase)) dot.classList.add("live");
+      else if (phase === "waitingForApproval") dot.classList.add("wait");
+      else if (phase === "completed") dot.classList.add("ok");
+      else if (phase === "failed") dot.classList.add("bad");
+      $("statusText").innerHTML = meeting
+        ? `<b>${escapeHtml(PHASE_LABEL[phase] || phase)}</b>`
+        : "Idle";
+    }
+
+    function renderCheck(meeting) {
+      const card = $("checkCard");
+      const sample = meeting?.sample;
+      const waiting = meeting?.phase === "waitingForApproval";
+      if (!sample || !waiting) {
+        card.hidden = true;
+        return;
+      }
+      card.hidden = false;
+      const start = fmtDuration(sample.windowStart || 0);
+      const end = fmtDuration((sample.windowStart || 0) + (sample.windowSeconds || 0));
+      $("checkMeta").textContent =
+        `Window ${start}–${end} of the recording. Compare meaning, names, and technical terms against the audio before approving a full run.`;
+
+      const candidates = sample.candidates || [];
+      const recommended = candidates.find((c) => c.ok && c.autoPick) || candidates.find((c) => c.ok);
+
+      const rows = [
+        ["Result", (c) => c.ok
+          ? `<span class="chip ok">completed</span>`
+          : `<span class="chip bad">failed</span>`],
+        ["Batch time", (c) => escapeHtml(fmtDuration(c.elapsedSeconds))],
+        ["Coverage", (c) => escapeHtml(coverageLabel(c))],
+        ["Language", (c) => escapeHtml(c.language || "unknown")],
+        ["Speakers", (c) => String(c.speakers ?? "—")],
+        ["Overlapping segments", (c) => String(c.overlaps ?? "—")],
+        ["Pick", (c) => {
+          if (!c.ok) return `<span class="chip bad">unusable</span>`;
+          if (c.autoPick) return `<span class="chip rec">recommended</span>`;
+          return "listen first";
+        }],
+      ];
+
+      $("checkCompare").innerHTML = `
+        <table class="compare">
+          <thead>
+            <tr>
+              <th></th>
+              ${candidates.map((c) => `<th class="mode">${escapeHtml(c.mode)}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(([label, cell]) => `
+              <tr>
+                <td class="row-key">${label}</td>
+                ${candidates.map((c) => {
+                  const cls = [
+                    "pick",
+                    c.autoPick && c.ok ? "winner" : "",
+                    !c.ok ? "fail" : "",
+                  ].filter(Boolean).join(" ");
+                  return `<td class="${cls}">${cell(c)}</td>`;
+                }).join("")}
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+
+      $("checkPreviews").innerHTML = candidates.map((c) => {
+        const rec = !!(c.ok && c.autoPick);
+        let body;
+        if (!c.ok) {
+          body = `<div class="err">${escapeHtml(c.error || "This mode failed.")}</div>`;
+        } else {
+          const lines = parsePreview(c.preview);
+          if (lines.some((l) => l.s)) {
+            body = lines.slice(0, 24).map((l) => l.s
+              ? `<div class="line"><span class="t">${escapeHtml(l.t)}</span><span class="s">${escapeHtml(l.s)}</span><span>${escapeHtml(l.text)}</span></div>`
+              : `<div class="line"><span></span><span></span><span>${escapeHtml(l.raw)}</span></div>`
+            ).join("");
+          } else {
+            body = `<div class="blob">${escapeHtml(c.preview || "Empty transcript.")}</div>`;
+          }
+        }
+        const clickable = c.ok ? "clickable" : "";
+        return `
+          <article class="preview ${rec ? "recommended" : ""} ${clickable}" ${c.ok ? `role="button" tabindex="0" data-approve="${escapeHtml(c.mode)}"` : ""}>
+            <header>
+              <strong>${escapeHtml(c.mode)}</strong>
+              <span>${c.ok ? `${c.segments} segments · click to use` : "failed"}</span>
+            </header>
+            ${body}
+          </article>
+        `;
+      }).join("");
+
+      $("checkActions").innerHTML = `
+        ${candidates.filter((c) => c.ok).map((c) => `
+          <button class="btn ${c === recommended ? "primary" : ""}" type="button" data-approve="${escapeHtml(c.mode)}">
+            Use ${escapeHtml(c.mode)}
+          </button>
+        `).join("")}
+        <button class="btn danger ghost" type="button" id="checkDiscard">Discard sample</button>
+      `;
+
+      const pick = (mode) => approve(mode);
+      document.querySelectorAll("[data-approve]").forEach((el) => {
+        el.addEventListener("click", () => pick(el.dataset.approve));
+        el.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            pick(el.dataset.approve);
+          }
+        });
+      });
+      $("checkDiscard").addEventListener("click", rejectSample);
+    }
+
+    function renderRecent(items) {
+      const list = $("recentList");
+      const empty = $("recentEmpty");
+      if (!items.length) {
+        list.innerHTML = "";
+        empty.hidden = false;
+        return;
+      }
+      empty.hidden = true;
+      list.innerHTML = items.map((item) => `
+        <div class="item">
+          <div>
+            <a href="/meetings/${encodeURIComponent(item.id)}/meeting-note.md" target="_blank">${escapeHtml(item.title || item.id)}</a>
+            <div class="meta">${escapeHtml(item.id)} · ${escapeHtml(PHASE_LABEL[item.phase] || item.phase)}${item.mode ? " · " + escapeHtml(item.mode) : ""}</div>
+          </div>
+          <div class="meta">${item.durationSeconds != null ? fmtDuration(item.durationSeconds) : ""}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderMeetingError(meeting) {
+      if (meeting?.phase === "failed" && meeting.error) {
+        showError("Meeting failed", meeting.error, () => startMeeting());
       }
     }
-  } catch (error) {
-    alert(error.message);
-  }
-  action.disabled = false;
-  await refresh();
-});
 
-selectTab(activeTab);
-// One second keeps the recording clock honest; the expensive endpoint is gated above.
-setInterval(refresh, 1000);
+    async function load() {
+      try {
+        const data = await api("/api/state");
+        state.pollFails = 0;
+        renderSetup(data);
+        renderStatus(data.meeting);
+        renderProgress(data.meeting);
+        renderRecording(data.meeting);
+        renderCheck(data.meeting);
+        renderRecent(data.recent || []);
+        if (data.meeting?.phase === "failed" && data.meeting.error && $("errorBanner").hidden) {
+          renderMeetingError(data.meeting);
+        }
+      } catch (error) {
+        state.pollFails += 1;
+        if (state.pollFails === 1 || state.pollFails % 4 === 0) {
+          showError("Dashboard unreachable", error.message, () => load());
+        }
+      }
+    }
+
+    async function runAction(label, fn, retry) {
+      clearError();
+      setBusy(true, label);
+      try {
+        await fn();
+        await load();
+      } catch (error) {
+        showError(label.replace(/…$/, " failed"), error.message, retry);
+        toast(error.message);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    function startMeeting() {
+      return runAction("Starting…", () => api("/api/meeting/start", { method: "POST", body: "{}" }), startMeeting);
+    }
+
+    function stopMeeting() {
+      return runAction("Stopping…", () => api("/api/meeting/stop", { method: "POST", body: "{}" }), stopMeeting);
+    }
+
+    function rejectSample() {
+      return runAction(
+        "Discarding sample…",
+        () => api("/api/meeting/reject", { method: "POST", body: "{}" }),
+        rejectSample
+      );
+    }
+
+    function approve(mode) {
+      return runAction(
+        `Starting full ${mode} run…`,
+        () => api(`/api/meeting/approve/${encodeURIComponent(mode)}`, { method: "POST", body: "{}" }),
+        () => approve(mode)
+      );
+    }
+
+    $("startBtn").addEventListener("click", startMeeting);
+    $("stopBtn").addEventListener("click", stopMeeting);
+    $("discardBtn").addEventListener("click", rejectSample);
+    $("errorRetry").addEventListener("click", () => {
+      const retry = state.retry;
+      clearError();
+      if (retry) retry();
+    });
+    $("errorDismiss").addEventListener("click", clearError);
+    $("statusText").setAttribute("aria-live", "polite");
+    load();
+    setInterval(() => { if (!state.busy) load(); }, 1500);
 </script>
 </body>
 </html>
