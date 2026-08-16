@@ -75,6 +75,8 @@ async fn meeting() -> impl IntoResponse {
         "gate": settings.meeting_gate_enabled(),
         "mode": settings.meeting_mode,
         "hasKey": settings.key_for(Provider::Sarvam).map(|key| !key.is_empty()).unwrap_or(false),
+        "hasSummaryKey": nextbase_meeting::has_summary_key(),
+        "consent": settings.meeting_consent == Some(true),
     });
 
     let Some(active) = meeting_state::load() else {
@@ -169,11 +171,10 @@ async fn start_meeting() -> impl IntoResponse {
             );
         }
     }
-    // Consent is a decision for a person, and the browser is not where it was given.
     if config::load().meeting_consent != Some(true) {
         return problem(
             StatusCode::BAD_REQUEST,
-            "Run `nbmeet start` in a terminal once to confirm that meeting audio is uploaded for transcription.",
+            "Confirm that this audio may be uploaded to Sarvam for transcription.",
         );
     }
 
@@ -243,7 +244,7 @@ async fn import_audio(Json(body): Json<serde_json::Value>) -> impl IntoResponse 
     if config::load().meeting_consent != Some(true) {
         return problem(
             StatusCode::BAD_REQUEST,
-            "Run `nbmeet start` or `nbmeet audio` in a terminal once to confirm that audio is uploaded for transcription.",
+            "Confirm that this audio may be uploaded to Sarvam for transcription.",
         );
     }
     // A local path is resolved by the spawned process, which shares this machine — but
@@ -282,7 +283,7 @@ async fn upload_audio(
     if config::load().meeting_consent != Some(true) {
         return problem(
             StatusCode::BAD_REQUEST,
-            "Run `nbmeet start` or `nbmeet audio` in a terminal once to confirm that audio is uploaded for transcription.",
+            "Confirm that this audio may be uploaded to Sarvam for transcription.",
         );
     }
     if body.len() < 1024 {
@@ -371,6 +372,16 @@ fn clean_old_uploads(directory: &std::path::Path) {
         if stale {
             let _ = std::fs::remove_file(entry.path());
         }
+    }
+}
+
+
+async fn consent_meeting() -> impl IntoResponse {
+    match config::update(|settings| {
+        settings.meeting_consent = Some(true);
+    }) {
+        Ok(_) => ok(json!({"consent": true})),
+        Err(error) => problem(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     }
 }
 
@@ -590,6 +601,7 @@ pub async fn serve(port: u16) -> Result<String> {
         )
         .route("/api/meeting/approve/{mode}", post(approve_meeting))
         .route("/api/meeting/reject", post(reject_meeting))
+        .route("/api/meeting/consent", post(consent_meeting))
         .route("/api/meeting/model", post(set_meeting_model))
         .route("/api/wisper/model", post(set_wisper_model));
 

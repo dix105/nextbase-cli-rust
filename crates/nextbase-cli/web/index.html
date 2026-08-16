@@ -186,6 +186,38 @@
       0% { transform: translateX(-120%); }
       100% { transform: translateX(320%); }
     }
+
+    .drop {
+      margin-top: 16px;
+      padding: 18px 16px;
+      border: 1px dashed var(--line-strong);
+      background: #fffdf8;
+      text-align: center;
+      cursor: pointer;
+    }
+    .drop.over { border-color: var(--accent); background: #f6e6db; }
+    .drop .big { font-weight: 600; }
+    .drop .or { color: var(--faint); font-size: 13px; margin: 8px 0; }
+    .drop input[type=file] { display: none; }
+    .drop .picked { margin-top: 8px; font-size: 13px; color: var(--accent-ink); word-break: break-all; }
+    .import-row { display: flex; gap: 8px; margin-top: 10px; }
+    .import-row input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      padding: 9px 10px;
+      color: var(--ink);
+    }
+    .consent {
+      margin-top: 12px;
+      padding: 12px;
+      background: var(--warn-bg);
+      border: 1px solid rgba(138, 90, 18, 0.25);
+      text-align: left;
+    }
+    .upload-bar { height: 6px; background: var(--bg-2); margin-top: 10px; overflow: hidden; }
+    .upload-bar > i { display: block; height: 100%; background: var(--accent); width: 0; }
     .preview.clickable:hover { border-color: var(--ink); }
     .preview.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -222,7 +254,7 @@
       background:
         linear-gradient(180deg, #fbf7f0 0%, var(--paper) 48px);
     }
-    body[data-phase="waitingForApproval"] .rec { opacity: 0.78; }
+    body[data-phase="awaiting-approval"] .rec { opacity: 0.78; }
     .check-head { margin-bottom: 16px; }
     .check-head h2 { font-size: 26px; }
 
@@ -427,6 +459,26 @@
         <button class="btn danger ghost" id="discardBtn" type="button" hidden>Discard</button>
       </div>
       <p class="hint" id="recHint"></p>
+
+      <div class="drop" id="drop" hidden>
+        <div class="big">Drop an audio file here</div>
+        <div class="or">or</div>
+        <label class="btn" for="file-input">Choose a file…</label>
+        <input type="file" id="file-input" accept="audio/*,video/mp4,.m4a,.wav,.mp3,.flac,.ogg,.opus,.webm">
+        <div class="picked" id="dropPicked"></div>
+        <div class="upload-bar" id="uploadBar" hidden><i id="uploadFill"></i></div>
+        <div class="import-row">
+          <input id="importSource" placeholder="or a path on this Mac, or an https:// URL" aria-label="Audio path or URL">
+          <button class="btn" type="button" id="importBtn">Transcribe</button>
+        </div>
+        <div class="consent" id="consentBox" hidden>
+          <div>This file will be uploaded to Sarvam for transcription. Names, numbers and commitments still need a human check.</div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn primary" type="button" id="consentYes">Upload to Sarvam</button>
+            <button class="btn ghost" type="button" id="consentNo">Cancel</button>
+          </div>
+        </div>
+      </div>
       <div class="meter" id="recMeter" hidden>
         <div class="meter-label"><span>Level</span><span id="recMeterLabel">silent</span></div>
         <div class="meter-track"><div class="meter-fill" id="recMeterFill"></div></div>
@@ -447,21 +499,23 @@
 
   <script>
     const $ = (id) => document.getElementById(id);
-    const state = { busy: false, retry: null, pollFails: 0 };
+    const state = { busy: false, retry: null, pollFails: 0, consent: false, pendingFile: null, pendingAction: null, uploadPercent: null };
 
     const PHASE_LABEL = {
+      starting: "Starting",
       recording: "Recording",
+      stopping: "Stopping",
       recorded: "Recorded",
       sampling: "Checking sample",
-      waitingForApproval: "Needs your check",
+      "awaiting-approval": "Needs your check",
       transcribing: "Transcribing",
-      summarizing: "Writing notes",
-      completed: "Done",
+      summarising: "Writing notes",
+      done: "Done",
       failed: "Failed",
-      discarded: "Discarded",
     };
 
-    const PROCESS_PHASES = new Set(["sampling", "transcribing", "summarizing"]);
+    const PROCESS_PHASES = new Set(["sampling", "transcribing", "summarising"]);
+    const IDLE_PHASES = new Set(["done", "failed"]);
 
     async function api(path, options = {}) {
       let response;
@@ -470,10 +524,8 @@
           headers: { "Content-Type": "application/json", ...(options.headers || {}) },
           ...options,
         });
-      } catch (error) {
-        throw Object.assign(new Error("Cannot reach the dashboard. Is nbmeet open still running?"), {
-          retryable: true,
-        });
+      } catch {
+        throw Object.assign(new Error("Cannot reach the dashboard. Is nbmeet open still running?"), { retryable: true });
       }
       const text = await response.text();
       let data = {};
@@ -514,7 +566,7 @@
       $("busy").hidden = !on;
       if (label) $("busy").textContent = label;
       document.querySelectorAll("button").forEach((btn) => {
-        if (btn.id === "errorDismiss") return;
+        if (btn.id === "errorDismiss" || btn.id === "consentNo") return;
         btn.disabled = on;
       });
     }
@@ -551,17 +603,51 @@
       return `${fmtDuration(covered)} / ${fmtDuration(sample)} · ${pct}%`;
     }
 
-    function renderSetup(data) {
+    function normalizeSample(sample) {
+      if (!sample) return null;
+      const candidates = (sample.candidates || []).map((c) => ({
+        mode: c.mode || "",
+        ok: !c.error,
+        error: c.error,
+        elapsedSeconds: c.elapsedSeconds,
+        segments: c.segmentCount ?? c.segments ?? 0,
+        speakers: c.speakerLabels ?? c.speakers ?? 0,
+        overlaps: c.overlappingSegments ?? c.overlaps ?? 0,
+        language: c.detectedLanguage ?? c.language,
+        coverageSeconds: c.coveredSeconds ?? c.coverageSeconds,
+        sampleSeconds: c.sampleSeconds,
+        preview: c.text || c.preview || "",
+        autoPick: false,
+      }));
+      const ok = candidates.filter((c) => c.ok);
+      if (ok.length === 1) ok[0].autoPick = true;
+      else if (ok.length > 1) {
+        ok.sort((a, b) => (b.coverageSeconds || 0) - (a.coverageSeconds || 0) || (a.overlaps || 0) - (b.overlaps || 0));
+        ok[0].autoPick = true;
+      }
+      return { windowStart: sample.windowStartSeconds ?? sample.windowStart, windowSeconds: sample.windowSeconds, candidates };
+    }
+
+    function meetingFromApi(data) {
+      if (!data || data.active === false) return null;
+      return {
+        ...data,
+        sources: data.sourceLevels || [],
+        sample: normalizeSample(data.sample),
+      };
+    }
+
+    function renderSetup(setup) {
       const missing = [];
-      if (!data.ready?.sarvam) missing.push("Sarvam");
-      if (!data.ready?.groq) missing.push("Groq");
+      if (setup && setup.hasKey === false) missing.push("Sarvam");
+      if (setup && setup.hasSummaryKey === false) missing.push("Groq");
       const banner = $("setupBanner");
       if (!missing.length) {
         banner.hidden = true;
         return;
       }
       banner.hidden = false;
-      $("setupText").textContent = `Missing ${missing.join(" and ")} — setup is incomplete.`;
+      $("setupText").textContent = `Missing ${missing.join(" and ")} — run nbmeet setup once.`;
     }
 
     function renderProgress(meeting) {
@@ -585,19 +671,16 @@
     function renderRecording(meeting) {
       const phase = meeting?.phase || "idle";
       const capturing = meeting?.capturing;
-      const canStart = !meeting || ["completed", "failed", "discarded"].includes(phase);
+      const canStart = !meeting || IDLE_PHASES.has(phase);
       $("startBtn").hidden = !canStart;
       $("stopBtn").hidden = !capturing;
       $("discardBtn").hidden = true;
-      $("recTitle").textContent = meeting
-        ? (PHASE_LABEL[phase] || phase)
-        : "No meeting yet";
+      $("drop").hidden = !canStart;
+      $("recTitle").textContent = meeting ? (PHASE_LABEL[phase] || phase) : "No meeting yet";
       $("recMeta").textContent = meeting
         ? `${meeting.id} · ${fmtDuration(meeting.elapsedSeconds)}`
-        : "Start a meeting. After you stop, a sample is checked before the full transcript.";
-      const hint = meeting?.error && phase === "failed"
-        ? meeting.error
-        : (meeting?.progress || "");
+        : "Start a meeting, or drop a file you already have.";
+      const hint = meeting?.error && phase === "failed" ? meeting.error : (meeting?.progress || "");
       $("recHint").textContent = hint;
       $("recHint").style.color = phase === "failed" ? "var(--bad)" : "";
 
@@ -618,10 +701,9 @@
       document.body.dataset.phase = phase;
       const dot = $("statusDot");
       dot.className = "dot";
-      if (meeting?.capturing) dot.classList.add("live");
-      else if (PROCESS_PHASES.has(phase)) dot.classList.add("live");
-      else if (phase === "waitingForApproval") dot.classList.add("wait");
-      else if (phase === "completed") dot.classList.add("ok");
+      if (meeting?.capturing || PROCESS_PHASES.has(phase)) dot.classList.add("live");
+      else if (phase === "awaiting-approval") dot.classList.add("wait");
+      else if (phase === "done") dot.classList.add("ok");
       else if (phase === "failed") dot.classList.add("bad");
       $("statusText").innerHTML = meeting
         ? `<b>${escapeHtml(PHASE_LABEL[phase] || phase)}</b>`
@@ -631,7 +713,7 @@
     function renderCheck(meeting) {
       const card = $("checkCard");
       const sample = meeting?.sample;
-      const waiting = meeting?.phase === "waitingForApproval";
+      const waiting = meeting?.phase === "awaiting-approval";
       if (!sample || !waiting) {
         card.hidden = true;
         return;
@@ -646,9 +728,7 @@
       const recommended = candidates.find((c) => c.ok && c.autoPick) || candidates.find((c) => c.ok);
 
       const rows = [
-        ["Result", (c) => c.ok
-          ? `<span class="chip ok">completed</span>`
-          : `<span class="chip bad">failed</span>`],
+        ["Result", (c) => c.ok ? `<span class="chip ok">completed</span>` : `<span class="chip bad">failed</span>`],
         ["Batch time", (c) => escapeHtml(fmtDuration(c.elapsedSeconds))],
         ["Coverage", (c) => escapeHtml(coverageLabel(c))],
         ["Language", (c) => escapeHtml(c.language || "unknown")],
@@ -663,74 +743,50 @@
 
       $("checkCompare").innerHTML = `
         <table class="compare">
-          <thead>
-            <tr>
-              <th></th>
-              ${candidates.map((c) => `<th class="mode">${escapeHtml(c.mode)}</th>`).join("")}
-            </tr>
-          </thead>
+          <thead><tr><th></th>${candidates.map((c) => `<th class="mode">${escapeHtml(c.mode)}</th>`).join("")}</tr></thead>
           <tbody>
             ${rows.map(([label, cell]) => `
               <tr>
                 <td class="row-key">${label}</td>
                 ${candidates.map((c) => {
-                  const cls = [
-                    "pick",
-                    c.autoPick && c.ok ? "winner" : "",
-                    !c.ok ? "fail" : "",
-                  ].filter(Boolean).join(" ");
+                  const cls = ["pick", c.autoPick && c.ok ? "winner" : "", !c.ok ? "fail" : ""].filter(Boolean).join(" ");
                   return `<td class="${cls}">${cell(c)}</td>`;
                 }).join("")}
-              </tr>
-            `).join("")}
+              </tr>`).join("")}
           </tbody>
-        </table>
-      `;
+        </table>`;
 
       $("checkPreviews").innerHTML = candidates.map((c) => {
         const rec = !!(c.ok && c.autoPick);
         let body;
-        if (!c.ok) {
-          body = `<div class="err">${escapeHtml(c.error || "This mode failed.")}</div>`;
-        } else {
+        if (!c.ok) body = `<div class="err">${escapeHtml(c.error || "This mode failed.")}</div>`;
+        else {
           const lines = parsePreview(c.preview);
-          if (lines.some((l) => l.s)) {
-            body = lines.slice(0, 24).map((l) => l.s
+          body = lines.some((l) => l.s)
+            ? lines.slice(0, 24).map((l) => l.s
               ? `<div class="line"><span class="t">${escapeHtml(l.t)}</span><span class="s">${escapeHtml(l.s)}</span><span>${escapeHtml(l.text)}</span></div>`
-              : `<div class="line"><span></span><span></span><span>${escapeHtml(l.raw)}</span></div>`
-            ).join("");
-          } else {
-            body = `<div class="blob">${escapeHtml(c.preview || "Empty transcript.")}</div>`;
-          }
+              : `<div class="line"><span></span><span></span><span>${escapeHtml(l.raw)}</span></div>`).join("")
+            : `<div class="blob">${escapeHtml(c.preview || "Empty transcript.")}</div>`;
         }
-        const clickable = c.ok ? "clickable" : "";
         return `
-          <article class="preview ${rec ? "recommended" : ""} ${clickable}" ${c.ok ? `role="button" tabindex="0" data-approve="${escapeHtml(c.mode)}"` : ""}>
-            <header>
-              <strong>${escapeHtml(c.mode)}</strong>
-              <span>${c.ok ? `${c.segments} segments · click to use` : "failed"}</span>
-            </header>
+          <article class="preview ${rec ? "recommended" : ""} ${c.ok ? "clickable" : ""}" ${c.ok ? `role="button" tabindex="0" data-approve="${escapeHtml(c.mode)}"` : ""}>
+            <header><strong>${escapeHtml(c.mode)}</strong><span>${c.ok ? `${c.segments} segments · click to use` : "failed"}</span></header>
             ${body}
-          </article>
-        `;
+          </article>`;
       }).join("");
 
       $("checkActions").innerHTML = `
         ${candidates.filter((c) => c.ok).map((c) => `
-          <button class="btn ${c === recommended ? "primary" : ""}" type="button" data-approve="${escapeHtml(c.mode)}">
-            Use ${escapeHtml(c.mode)}
-          </button>
+          <button class="btn ${c === recommended ? "primary" : ""}" type="button" data-approve="${escapeHtml(c.mode)}">Use ${escapeHtml(c.mode)}</button>
         `).join("")}
-        <button class="btn danger ghost" type="button" id="checkDiscard">Discard sample</button>
-      `;
+        <button class="btn danger ghost" type="button" id="checkDiscard">Discard sample</button>`;
 
-      const pick = (mode) => approve(mode);
       document.querySelectorAll("[data-approve]").forEach((el) => {
-        el.addEventListener("click", () => pick(el.dataset.approve));
+        el.addEventListener("click", () => approve(el.dataset.approve));
         el.addEventListener("keydown", (event) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            pick(el.dataset.approve);
+            approve(el.dataset.approve);
           }
         });
       });
@@ -750,31 +806,26 @@
         <div class="item">
           <div>
             <a href="/meetings/${encodeURIComponent(item.id)}/meeting-note.md" target="_blank">${escapeHtml(item.title || item.id)}</a>
-            <div class="meta">${escapeHtml(item.id)} · ${escapeHtml(PHASE_LABEL[item.phase] || item.phase)}${item.mode ? " · " + escapeHtml(item.mode) : ""}</div>
+            <div class="meta">${escapeHtml(item.id)}${item.transcribed ? " · notes ready" : ""}</div>
           </div>
-          <div class="meta">${item.durationSeconds != null ? fmtDuration(item.durationSeconds) : ""}</div>
-        </div>
-      `).join("");
-    }
-
-    function renderMeetingError(meeting) {
-      if (meeting?.phase === "failed" && meeting.error) {
-        showError("Meeting failed", meeting.error, () => startMeeting());
-      }
+          <div class="meta">${item.seconds != null ? fmtDuration(item.seconds) : ""}</div>
+        </div>`).join("");
     }
 
     async function load() {
+      if (state.uploadPercent != null) return;
       try {
-        const data = await api("/api/state");
+        const data = await api("/api/meeting");
         state.pollFails = 0;
-        renderSetup(data);
-        renderStatus(data.meeting);
-        renderProgress(data.meeting);
-        renderRecording(data.meeting);
-        renderCheck(data.meeting);
-        renderRecent(data.recent || []);
-        if (data.meeting?.phase === "failed" && data.meeting.error && $("errorBanner").hidden) {
-          renderMeetingError(data.meeting);
+        state.consent = !!(data.setup && data.setup.consent);
+        const meeting = meetingFromApi(data);
+        renderSetup(data.setup);
+        renderStatus(meeting);
+        renderProgress(meeting);
+        renderRecording(meeting);
+        renderCheck(meeting);
+        if (meeting?.phase === "failed" && meeting.error && $("errorBanner").hidden) {
+          showError("Meeting failed", meeting.error, startMeeting);
         }
       } catch (error) {
         state.pollFails += 1;
@@ -782,6 +833,10 @@
           showError("Dashboard unreachable", error.message, () => load());
         }
       }
+      try {
+        const recent = await api("/api/meeting/history");
+        renderRecent(Array.isArray(recent) ? recent : []);
+      } catch { /* history is secondary */ }
     }
 
     async function runAction(label, fn, retry) {
@@ -799,26 +854,122 @@
     }
 
     function startMeeting() {
-      return runAction("Starting…", () => api("/api/meeting/start", { method: "POST", body: "{}" }), startMeeting);
+      return runAction("Starting…", async () => {
+        if (!(await ensureConsent())) { state.pendingAction = "start"; return; }
+        await api("/api/meeting/start", { method: "POST", body: "{}" });
+      }, startMeeting);
     }
-
     function stopMeeting() {
       return runAction("Stopping…", () => api("/api/meeting/stop", { method: "POST", body: "{}" }), stopMeeting);
     }
-
     function rejectSample() {
-      return runAction(
-        "Discarding sample…",
-        () => api("/api/meeting/reject", { method: "POST", body: "{}" }),
-        rejectSample
-      );
+      return runAction("Discarding sample…", () => api("/api/meeting/reject", { method: "POST", body: "{}" }), rejectSample);
     }
-
     function approve(mode) {
       return runAction(
         `Starting full ${mode} run…`,
         () => api(`/api/meeting/approve/${encodeURIComponent(mode)}`, { method: "POST", body: "{}" }),
         () => approve(mode)
+      );
+    }
+
+    function setUploadProgress(percent) {
+      state.uploadPercent = percent;
+      const bar = $("uploadBar");
+      const fill = $("uploadFill");
+      if (percent == null) {
+        bar.hidden = true;
+        return;
+      }
+      bar.hidden = false;
+      fill.style.width = `${percent}%`;
+    }
+
+    function uploadFile(file) {
+      return new Promise((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        request.open("POST", `/api/meeting/upload?name=${encodeURIComponent(file.name)}`);
+        request.upload.addEventListener("progress", (event) => {
+          if (!event.lengthComputable) return;
+          setUploadProgress(Math.round((event.loaded / event.total) * 100));
+        });
+        request.addEventListener("load", () => {
+          setUploadProgress(null);
+          let payload = {};
+          try { payload = JSON.parse(request.responseText || "{}"); } catch { payload = {}; }
+          if (request.status >= 200 && request.status < 300) resolve(payload);
+          else reject(new Error(payload.error || `Upload failed: HTTP ${request.status}`));
+        });
+        request.addEventListener("error", () => {
+          setUploadProgress(null);
+          reject(new Error("The upload failed."));
+        });
+        setUploadProgress(0);
+        request.send(file);
+      });
+    }
+
+    async function ensureConsent() {
+      if (state.consent) return true;
+      $("consentBox").hidden = false;
+      return false;
+    }
+
+    async function sendFile(file) {
+      if (!file) return;
+      state.pendingFile = file;
+      $("dropPicked").textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB`;
+      if (!(await ensureConsent())) return;
+      clearError();
+      setBusy(true, "Uploading…");
+      try {
+        await uploadFile(file);
+        state.pendingFile = null;
+        toast("File accepted. Sample check starts next.");
+        await load();
+      } catch (error) {
+        if (/uploaded to Sarvam/i.test(error.message)) {
+          state.consent = false;
+          $("consentBox").hidden = false;
+        } else {
+          showError("Upload failed", error.message, () => sendFile(file));
+        }
+      } finally {
+        setBusy(false);
+        setUploadProgress(null);
+      }
+    }
+
+    async function acceptConsent() {
+      clearError();
+      setBusy(true, "Saving consent…");
+      try {
+        await api("/api/meeting/consent", { method: "POST", body: "{}" });
+        state.consent = true;
+        $("consentBox").hidden = true;
+        const pending = state.pendingFile;
+        const action = state.pendingAction;
+        state.pendingAction = null;
+        setBusy(false);
+        if (pending) await sendFile(pending);
+        else if (action === "start") await startMeeting();
+        else if (action === "import") await importSource();
+      } catch (error) {
+        showError("Could not save consent", error.message, acceptConsent);
+        setBusy(false);
+      }
+    }
+
+    function importSource() {
+      const source = $("importSource").value.trim();
+      if (!source) return;
+      return runAction(
+        "Importing…",
+        async () => {
+          if (!(await ensureConsent())) { state.pendingAction = "import"; return; }
+          await api("/api/meeting/audio", { method: "POST", body: JSON.stringify({ source }) });
+        },
+        importSource
       );
     }
 
@@ -831,6 +982,34 @@
       if (retry) retry();
     });
     $("errorDismiss").addEventListener("click", clearError);
+    $("file-input").addEventListener("change", (event) => sendFile(event.target.files[0]));
+    $("importBtn").addEventListener("click", importSource);
+    $("importSource").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") importSource();
+    });
+    $("consentYes").addEventListener("click", acceptConsent);
+    $("consentNo").addEventListener("click", () => {
+      state.pendingFile = null;
+      $("consentBox").hidden = true;
+      $("dropPicked").textContent = "";
+    });
+
+    const drop = $("drop");
+    for (const type of ["dragenter", "dragover"]) {
+      drop.addEventListener(type, (event) => {
+        event.preventDefault();
+        drop.classList.add("over");
+      });
+    }
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (event) => {
+      event.preventDefault();
+      drop.classList.remove("over");
+      sendFile(event.dataTransfer?.files?.[0]);
+    });
+    window.addEventListener("dragover", (event) => event.preventDefault());
+    window.addEventListener("drop", (event) => event.preventDefault());
+
     $("statusText").setAttribute("aria-live", "polite");
     load();
     setInterval(() => { if (!state.busy) load(); }, 1500);
