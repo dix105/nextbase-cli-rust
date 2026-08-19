@@ -10,7 +10,11 @@ use crate::paths;
 pub const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+Space";
 pub const DEFAULT_POLISH_SHORTCUT: &str = "CommandOrControl+Shift+P";
 pub const DEFAULT_SPELL_SHORTCUT: &str = "CommandOrControl+Alt+S";
-pub const DEFAULT_POLISH_MODEL: &str = "llama-3.3-70b-versatile";
+/// Default Groq chat model for polish and meeting summaries.
+///
+/// Must stay in the live catalog (`GET /openai/v1/models`). Prefer fetching the
+/// list at selection time; this is only the offline / first-run default.
+pub const DEFAULT_POLISH_MODEL: &str = "openai/gpt-oss-20b";
 pub const DEFAULT_DUCKING_VOLUME: u8 = 35;
 pub const DEFAULT_UPDATE_INTERVAL_MINUTES: u64 = 180;
 /// Sarvam Batch model for meetings: long audio, diarization, code-mixed speech.
@@ -135,11 +139,13 @@ pub const MEETING_MODEL_OPTIONS: [MeetingModelOption; 2] = [
     },
 ];
 
-/// Groq chat models for meeting summaries.
-pub const SUMMARY_MODEL_OPTIONS: [&str; 3] = [
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
+/// Offline fallback for meeting summary pickers when the Groq Models API is
+/// unreachable. Prefer `groq::chat_models_for_picker` so the list stays current.
+pub const SUMMARY_MODEL_OPTIONS: [&str; 4] = [
+    "openai/gpt-oss-20b",
     "openai/gpt-oss-120b",
+    "qwen/qwen3.6-27b",
+    "groq/compound-mini",
 ];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -399,7 +405,7 @@ mod tests {
         // one field meant setting up either tool silently changed the other.
         let mut config = Config {
             model: Some("whisper-large-v3-turbo".into()),
-            polish_model: Some("llama-3.1-8b-instant".into()),
+            polish_model: Some("openai/gpt-oss-20b".into()),
             ..Default::default()
         };
         assert_eq!(config.meeting_model_or_default(), DEFAULT_MEETING_MODEL);
@@ -409,11 +415,11 @@ mod tests {
         );
 
         config.meeting_model = Some("saarika:v2.5".into());
-        config.meeting_summary_model = Some("llama-3.3-70b-versatile".into());
+        config.meeting_summary_model = Some("openai/gpt-oss-120b".into());
         assert_eq!(config.meeting_model_or_default(), "saarika:v2.5");
         // Wisper's own settings are untouched by any of this.
         assert_eq!(config.model.as_deref(), Some("whisper-large-v3-turbo"));
-        assert_eq!(config.polish_model_or_default(), "llama-3.1-8b-instant");
+        assert_eq!(config.polish_model_or_default(), "openai/gpt-oss-20b");
     }
 
     #[test]

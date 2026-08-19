@@ -1,9 +1,9 @@
 use anyhow::{bail, Context, Result};
 use inquire::{Confirm, InquireError, Password, PasswordDisplayMode, Select, Text};
 use nextbase_core::config::{
-    self, Provider, DEFAULT_DUCKING_VOLUME, DEFAULT_POLISH_MODEL, DEFAULT_POLISH_SHORTCUT,
-    DEFAULT_SHORTCUT, DEFAULT_SPELL_SHORTCUT, DEFAULT_UPDATE_INTERVAL_MINUTES,
-    MIN_UPDATE_INTERVAL_MINUTES, MODEL_OPTIONS,
+    self, Provider, DEFAULT_DUCKING_VOLUME, DEFAULT_POLISH_SHORTCUT, DEFAULT_SHORTCUT,
+    DEFAULT_SPELL_SHORTCUT, DEFAULT_UPDATE_INTERVAL_MINUTES, MIN_UPDATE_INTERVAL_MINUTES,
+    MODEL_OPTIONS,
 };
 use nextbase_core::polish::{self, RewriteMode};
 use nextbase_core::{
@@ -262,7 +262,8 @@ pub async fn polish(args: &[String]) -> Result<()> {
                     "disabled"
                 },
             );
-            ui::field("Polish model", config.polish_model_or_default());
+            let polish_model = config.polish_model_or_default().to_string();
+            ui::field("Polish model", &polish_model);
             ui::field("Polish shortcut", config.polish_shortcut_or_default());
             ui::field(
                 "Groq key",
@@ -272,6 +273,19 @@ pub async fn polish(args: &[String]) -> Result<()> {
                     "not set"
                 },
             );
+            // Flag a saved id that left Groq's catalog so people do not discover
+            // it mid-dictation as a 404 from chat/completions.
+            if let Some(key) = config.key_for(Provider::Groq).filter(|k| !k.is_empty()) {
+                let key = key.to_string();
+                if let Ok(models) = nextbase_core::groq::list_chat_models(&key).await {
+                    if !models.iter().any(|m| m.id == polish_model) {
+                        ui::warn(&format!(
+                            "{polish_model} is not in Groq's current chat catalog (likely retired)."
+                        ));
+                        ui::hint("Pick a live one: wisper polish model");
+                    }
+                }
+            }
             Ok(())
         }
         "shortcut" => {
@@ -283,18 +297,31 @@ pub async fn polish(args: &[String]) -> Result<()> {
             };
             store_shortcut("polish", &value)
         }
+        "model" => polish_model(args.get(1).map(String::as_str)).await,
+        "models" | "list" => {
+            // `polish models` is the read-only form of `polish model` with no pick.
+            list_polish_models().await
+        }
         "on" | "enable" | "enabled" => {
             let config = config::load();
             if config.key_for(Provider::Groq).is_none() {
                 let key = ask_provider_key(Provider::Groq).await?;
                 config::update(|c| c.set_key(Provider::Groq, key))?;
             }
+            let model = pick_groq_chat_model(
+                "Polish model",
+                config::load().polish_model_or_default(),
+            )
+            .await?;
             config::update(|c| {
                 c.auto_polish = Some(true);
-                c.polish_model = Some(DEFAULT_POLISH_MODEL.to_string());
+                c.polish_model = Some(model.clone());
             })?;
-            ui::success("Auto polish enabled. Dictation will be polished before paste.");
+            ui::success(&format!(
+                "Auto polish enabled with {model}. Dictation will be polished before paste."
+            ));
             ui::hint("Restart the listener to pick it up: wisper restart");
+            ui::hint("Change later: wisper polish model");
             Ok(())
         }
         "off" | "disable" | "disabled" => {
@@ -312,11 +339,140 @@ pub async fn polish(args: &[String]) -> Result<()> {
             };
             let text = words.join(" ").trim().to_string();
             if text.is_empty() {
-                bail!("Usage: wisper polish \"text\" or wisper polish on|off|status|shortcut");
+                bail!(
+                    "Usage: wisper polish \"text\" or wisper polish on|off|status|model|shortcut"
+                );
             }
             rewrite_and_print(&text, mode).await
         }
     }
+}
+
+/// `wisper polish model [id]` — set from the live Groq catalog, or prompt.
+async fn polish_model(name: Option<&str>) -> Result<()> {
+    let config = config::load();
+    if config.key_for(Provider::Groq).is_none() {
+        let key = ask_provider_key(Provider::Groq).await?;
+        config::update(|c| c.set_key(Provider::Groq, key))?;
+    }
+
+    let model = match name.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(id) => {
+            // Honour an explicit id even if it is not in today's list — Groq
+            // sometimes exposes private/preview models the public list omits.
+            let config = config::load();
+            let key = config
+                .key_for(Provider::Groq)
+                .unwrap_or("")
+                .to_string();
+            let (models, from_api) = nextbase_core::groq::chat_models_for_picker(&key).await;
+            if from_api && !models.iter().any(|m| m.id == id) {
+                ui::warn(&format!(
+                    "{id} is not in Groq's current chat catalog. Saving it anyway."
+                ));
+                ui::hint("Live list: wisper polish models");
+            }
+            id.to_string()
+        }
+        None => {
+            pick_groq_chat_model("Polish model", config::load().polish_model_or_default()).await?
+        }
+    };
+
+    config::update(|c| c.polish_model = Some(model.clone()))?;
+    ui::success(&format!("Polish model set to {model}."));
+    ui::hint("Restart the listener to pick it up: wisper restart");
+    Ok(())
+}
+
+async fn list_polish_models() -> Result<()> {
+    let config = config::load();
+    let Some(key) = config.key_for(Provider::Groq).filter(|k| !k.is_empty()) else {
+        bail!("No Groq key saved. Run: wisper polish on");
+    };
+
+    let bar = ui::spinner("Fetching Groq models...");
+    let result = nextbase_core::groq::list_chat_models(&key).await;
+    bar.finish_and_clear();
+
+    let models = result.with_context(|| {
+        format!(
+            "Could not list Groq models. Check the key, or try again. Fallback ids: {}",
+            nextbase_core::groq::FALLBACK_CHAT_MODELS.join(", ")
+        )
+    })?;
+
+    if models.is_empty() {
+        bail!("Groq returned no chat models for this key.");
+    }
+
+    let current = config.polish_model_or_default();
+    ui::heading("Groq chat models (for polish)");
+    ui::hint("Source: GET https://api.groq.com/openai/v1/models");
+    println!();
+    for model in &models {
+        let mark = if model.id == current { "●" } else { " " };
+        anstream::println!("{mark}  {}", model.label());
+    }
+    println!();
+    ui::hint(&format!("Current: {current}"));
+    ui::hint("Pick one: wisper polish model");
+    Ok(())
+}
+
+/// Interactive picker over the live Groq chat catalog (offline fallback if needed).
+pub(crate) async fn pick_groq_chat_model(prompt: &str, current: &str) -> Result<String> {
+    require_interactive(prompt)?;
+
+    let config = config::load();
+    let key = config
+        .key_for(Provider::Groq)
+        .filter(|k| !k.is_empty())
+        .context("No Groq API key saved. Run: wisper key groq")?
+        .to_string();
+
+    let bar = ui::spinner("Fetching Groq models...");
+    let (models, from_api) = nextbase_core::groq::chat_models_for_picker(&key).await;
+    bar.finish_and_clear();
+
+    if !from_api {
+        ui::warn("Could not reach Groq Models API — showing offline fallback list.");
+        ui::hint("When online, the picker uses GET /openai/v1/models so deprecations drop out.");
+    } else {
+        ui::hint("Models from Groq's official catalog (chat only).");
+    }
+
+    let preferred = nextbase_core::groq::preferred_chat_model(&models, current);
+    let labels: Vec<String> = models
+        .iter()
+        .map(|model| {
+            let suffix = if model.id == current {
+                " (current)"
+            } else if model.id == preferred && preferred != current {
+                // Saved id left Groq's catalog — steer the cursor at a live one.
+                " (recommended — previous default retired)"
+            } else {
+                ""
+            };
+            format!("{}{suffix}", model.label())
+        })
+        .collect();
+
+    // Starting cursor on the preferred row so Enter keeps a working model.
+    let start = models
+        .iter()
+        .position(|m| m.id == preferred)
+        .unwrap_or(0);
+
+    let chosen = Select::new(prompt, labels.clone())
+        .with_starting_cursor(start)
+        .prompt()
+        .map_err(prompt_error)?;
+    let index = labels
+        .iter()
+        .position(|label| label == &chosen)
+        .unwrap_or(start);
+    Ok(models[index].id.clone())
 }
 
 async fn rewrite_and_print(text: &str, mode: RewriteMode) -> Result<()> {
@@ -643,9 +799,15 @@ pub async fn setup(update_mode: bool) -> Result<()> {
                 let key = ask_provider_key(Provider::Groq).await?;
                 config::update(|c| c.set_key(Provider::Groq, key))?;
             }
+            // Live catalog so a retired default cannot land in config on first setup.
+            let model = pick_groq_chat_model(
+                "Polish model",
+                config.polish_model_or_default(),
+            )
+            .await?;
             config = config::update(|c| {
                 c.auto_polish = Some(true);
-                c.polish_model = Some(DEFAULT_POLISH_MODEL.to_string());
+                c.polish_model = Some(model);
             })?;
         } else {
             config = config::update(|c| c.auto_polish = Some(false))?;

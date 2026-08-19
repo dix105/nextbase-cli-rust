@@ -128,7 +128,7 @@ pub async fn dispatch(command: Option<MeetingCommand>) -> Result<()> {
         Some(MeetingCommand::Doctor) => doctor(),
         Some(MeetingCommand::Open { port }) => crate::commands::open(port).await,
         Some(MeetingCommand::Key { name, add, remove }) => key(name.as_deref(), add, remove).await,
-        Some(MeetingCommand::Model { name }) => model(name.as_deref()),
+        Some(MeetingCommand::Model { name }) => model(name.as_deref()).await,
         Some(MeetingCommand::Mode { name }) => mode_command(name.as_deref()),
         Some(MeetingCommand::Gate { args }) => gate(&args),
         Some(MeetingCommand::RecordInternal { id }) => recorder::run(&id),
@@ -226,7 +226,7 @@ async fn setup() -> Result<()> {
     // `nbmeet model`.
     println!();
     if config::load().meeting_model.is_none() {
-        model(None)?;
+        model(None).await?;
     } else {
         ui::success(&format!(
             "Meeting model: {} (change it with: nbmeet model)",
@@ -1352,7 +1352,7 @@ async fn key(name: Option<&str>, add: bool, remove: Option<usize>) -> Result<()>
 /// Entirely separate from `wisper model`: the two tools share this config file and the
 /// API keys in it, but not their model choices. Wisper wants a fast short-clip model;
 /// a meeting needs Sarvam Batch for long audio and speaker labels.
-fn model(name: Option<&str>) -> Result<()> {
+async fn model(name: Option<&str>) -> Result<()> {
     let settings = config::load();
 
     // Named directly: `nbmeet model saarika:v2.5`.
@@ -1410,23 +1410,15 @@ fn model(name: Option<&str>) -> Result<()> {
         .unwrap_or(0);
     let option = &config::MEETING_MODEL_OPTIONS[index];
 
-    let summary_labels: Vec<String> = config::SUMMARY_MODEL_OPTIONS
-        .iter()
-        .map(|model| {
-            let current = settings.meeting_summary_model_or_default() == *model;
-            format!("{model}{}", if current { "  (current)" } else { "" })
-        })
-        .collect();
-    let chosen_summary = Select::new("Summary model (Groq):", summary_labels.clone())
-        .prompt()
-        .context("The transcription model was not changed either.")?;
-    let summary_index = summary_labels
-        .iter()
-        .position(|label| *label == chosen_summary)
-        .unwrap_or(0);
+    // Live Groq catalog — same source polish uses, so retired ids cannot be chosen.
+    let summary = crate::commands::pick_groq_chat_model(
+        "Summary model (Groq)",
+        settings.meeting_summary_model_or_default(),
+    )
+    .await
+    .context("The transcription model was not changed either.")?;
 
     let model = option.model.to_string();
-    let summary = config::SUMMARY_MODEL_OPTIONS[summary_index].to_string();
     config::update(|c| {
         c.meeting_model = Some(model.clone());
         c.meeting_summary_model = Some(summary.clone());
@@ -1464,11 +1456,15 @@ fn list_meeting_models(settings: &config::Config) {
     let summary = settings.meeting_summary_model_or_default();
     println!();
     ui::heading("Summary models");
+    ui::hint("Picked live from Groq (GET /openai/v1/models). Offline fallback:");
     for model in config::SUMMARY_MODEL_OPTIONS.iter() {
         ui::info(&format!(
             "{} {model}",
             if *model == summary { "→" } else { " " }
         ));
+    }
+    if !config::SUMMARY_MODEL_OPTIONS.contains(&summary) {
+        ui::info(&format!("→ {summary}  (saved)"));
     }
 
     println!();

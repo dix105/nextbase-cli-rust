@@ -8,6 +8,7 @@ pub mod audio;
 pub mod autostart;
 pub mod capture;
 pub mod config;
+pub mod groq;
 pub mod hotkey;
 pub mod import;
 pub mod log;

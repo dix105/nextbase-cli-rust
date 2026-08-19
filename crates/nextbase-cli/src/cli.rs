@@ -69,7 +69,7 @@ pub enum WisperCommand {
         /// Shortcut to set. Omit to be prompted.
         keys: Vec<String>,
     },
-    /// Selected-text polish: `polish on|off|status|shortcut [key]` or `polish "text"`
+    /// Selected-text polish: `polish on|off|status|model|models|shortcut [key]` or `polish "text"`
     Polish {
         #[arg(trailing_var_arg = true)]
         args: Vec<String>,

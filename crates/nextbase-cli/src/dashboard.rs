@@ -57,6 +57,27 @@ async fn delete_transcript(Path(id): Path<String>) -> impl IntoResponse {
 /// The active meeting, plus enough measured detail for the approval pane.
 async fn meeting() -> impl IntoResponse {
     let settings = config::load();
+    // Prefer Groq's live catalog so the dropdown does not offer retired ids.
+    let summary_models = match settings
+        .key_for(Provider::Groq)
+        .filter(|key| !key.is_empty())
+    {
+        Some(key) => {
+            let (models, from_api) = nextbase_core::groq::chat_models_for_picker(key).await;
+            if from_api {
+                models.into_iter().map(|m| m.id).collect::<Vec<_>>()
+            } else {
+                config::SUMMARY_MODEL_OPTIONS
+                    .iter()
+                    .map(|m| (*m).to_string())
+                    .collect()
+            }
+        }
+        None => config::SUMMARY_MODEL_OPTIONS
+            .iter()
+            .map(|m| (*m).to_string())
+            .collect(),
+    };
     let setup = json!({
         "model": settings.meeting_model_or_default(),
         "summaryModel": settings.meeting_summary_model_or_default(),
@@ -66,7 +87,7 @@ async fn meeting() -> impl IntoResponse {
             "model": option.model,
             "supportsMode": option.supports_mode,
         })).collect::<Vec<_>>(),
-        "summaryModels": config::SUMMARY_MODEL_OPTIONS,
+        "summaryModels": summary_models,
         "modes": Mode::ALL.iter().map(|mode| json!({
             "mode": mode.as_str(),
             "describe": mode.describe(),
@@ -490,11 +511,11 @@ async fn set_meeting_model(Json(body): Json<serde_json::Value>) -> impl IntoResp
         }
     }
     if let Some(summary) = summary {
-        if !config::SUMMARY_MODEL_OPTIONS.contains(&summary) {
-            return problem(
-                StatusCode::BAD_REQUEST,
-                &format!("Unknown summary model {summary}."),
-            );
+        // Catalog moves (llama-3.3 retired). Accept any non-empty id; the CLI
+        // picker uses GET /openai/v1/models, and the dashboard dropdown is a
+        // hint list rather than a closed enum.
+        if summary.trim().is_empty() {
+            return problem(StatusCode::BAD_REQUEST, "Summary model cannot be empty.");
         }
     }
 
