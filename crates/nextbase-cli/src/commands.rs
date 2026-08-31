@@ -299,8 +299,8 @@ pub async fn polish(args: &[String]) -> Result<()> {
         }
         "model" => polish_model(args.get(1).map(String::as_str)).await,
         "models" | "list" => {
-            // `polish models` is the read-only form of `polish model` with no pick.
-            list_polish_models().await
+            // Same picker as a bare `wisper polish model` / `wisper model`.
+            polish_model(None).await
         }
         "on" | "enable" | "enabled" => {
             let config = config::load();
@@ -375,6 +375,10 @@ async fn polish_model(name: Option<&str>) -> Result<()> {
             id.to_string()
         }
         None => {
+            if !std::io::stdin().is_terminal() {
+                list_polish_models().await?;
+                return Ok(());
+            }
             pick_groq_chat_model("Polish model", config::load().polish_model_or_default()).await?
         }
     };
@@ -416,7 +420,7 @@ async fn list_polish_models() -> Result<()> {
     }
     println!();
     ui::hint(&format!("Current: {current}"));
-    ui::hint("Pick one: wisper polish model");
+    ui::hint("Pick one in a terminal: wisper polish models");
     Ok(())
 }
 
